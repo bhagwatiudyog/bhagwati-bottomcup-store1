@@ -34,7 +34,6 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
   const [prodError, setProdError] = useState("");
   const [prodSuccess, setProdSuccess] = useState("");
 
-  // Automatically clear feedback alerts
   useEffect(() => {
     if (purchaseSuccess) {
       const t = setTimeout(() => setPurchaseSuccess(""), 4000);
@@ -75,14 +74,13 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
       status: purchaseStatus,
     });
 
-    // Reset Form & show feedback
     setPurchaseQty("");
     setCostPerTon("");
     setPurchaseNotes("");
     setPurchaseSuccess(
       purchaseStatus === "delivered"
-        ? `Successfully logged raw material reception of ${qtyNum.toFixed(2)} MT.`
-        : `Successfully scheduled incoming consignment of ${qtyNum.toFixed(2)} MT on ${purchaseDate}.`
+        ? `Logged raw material reception of ${qtyNum.toFixed(2)} MT.`
+        : `Scheduled incoming consignment of ${qtyNum.toFixed(2)} MT on ${purchaseDate}.`
     );
   };
 
@@ -129,7 +127,6 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
       notes: prodNotes.trim() || undefined,
     });
 
-    // Reset Form & show feedback
     const totalFinished = l1 + l2 + l3;
     setLine1Qty("");
     setLine2Qty("");
@@ -141,7 +138,6 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
     setProdSuccess(`Logged production run: ${totalFinished.toFixed(2)} MT of finished Bottom Cups.`);
   };
 
-  // Live conversions for production form preview
   const previewLog = {
     line1: parseFloat(line1Qty) || 0,
     line2: parseFloat(line2Qty) || 0,
@@ -154,26 +150,37 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
   const previewScrapYield = getScrapForRun(previewLog);
   const previewEffectiveYield = getEffectiveYieldPercent(previewLog);
 
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden h-full flex flex-col" id="data-ingestion-module">
-      {/* Header */}
-      <div className="border-b border-slate-100 bg-white p-5">
-        <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-          <PlusCircle className="w-4 h-4 text-indigo-600" />
-          Data Ingestion Terminal
-        </h3>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Log raw deliveries, scheduled consignments, or active group outputs in real-time.
-        </p>
+  const inputBase =
+    "w-full text-xs p-2.5 border border-slate-200 rounded-xl bg-slate-50/60 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all text-slate-900";
 
-        {/* Toggle Form Buttons */}
-        <div className="flex bg-slate-100 p-1 rounded-xl mt-4 text-xs font-semibold gap-1">
+  return (
+    <div
+      className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden h-full flex flex-col"
+      id="data-ingestion-module"
+    >
+      {/* Header */}
+      <div className="border-b border-slate-100 p-5">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-100 flex items-center justify-center shrink-0">
+            <PlusCircle className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Data Ingestion Terminal
+            </h3>
+            <p className="text-xs text-slate-500">
+              Log raw deliveries, consignments, or daily shift output
+            </p>
+          </div>
+        </div>
+
+        <div className="flex bg-slate-100/90 p-1 rounded-xl mt-4 text-xs font-semibold gap-1">
           <button
             type="button"
             onClick={() => setActiveForm("production")}
             className={`flex-1 py-2 rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
               activeForm === "production"
-                ? "bg-white text-slate-900 shadow-2xs font-bold"
+                ? "bg-white text-slate-900 shadow-xs"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -185,7 +192,7 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
             onClick={() => setActiveForm("purchase")}
             className={`flex-1 py-2 rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
               activeForm === "purchase"
-                ? "bg-white text-slate-900 shadow-2xs font-bold"
+                ? "bg-white text-slate-900 shadow-xs"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -196,18 +203,18 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
       </div>
 
       {/* Forms Workspace */}
-      <div className="p-5 flex-1 flex flex-col bg-white">
+      <div className="p-5 flex-1 flex flex-col">
         {!canEdit && (
-          <div className="bg-amber-50 text-amber-800 text-xs p-3.5 rounded-xl flex items-center gap-2 border border-amber-200 mb-4 font-mono">
+          <div className="bg-amber-50 text-amber-800 text-xs p-3 rounded-xl flex items-center gap-2 border border-amber-200 mb-4 font-mono">
             <Info className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>VIEW ONLY: Data Ingestion is disabled for your account.</span>
+            <span>VIEW ONLY: Data ingestion is disabled for your account.</span>
           </div>
         )}
 
         <fieldset disabled={!canEdit} className="contents">
           {activeForm === "purchase" ? (
             <form onSubmit={handlePurchaseSubmit} className="space-y-4 flex flex-col h-full justify-between" id="purchase-form">
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 {purchaseError && (
                   <div className="bg-rose-50 text-rose-800 text-xs p-3 rounded-xl flex items-center gap-2 border border-rose-200">
                     <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
@@ -222,18 +229,17 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                   </div>
                 )}
 
-                {/* Delivery Status */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                    Consignment Delivery Status
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
+                    Delivery Status
                   </label>
-                  <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
+                  <div className="grid grid-cols-2 gap-1.5 bg-slate-100/90 p-1 rounded-xl">
                     <button
                       type="button"
                       onClick={() => setPurchaseStatus("delivered")}
-                      className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      className={`py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                         purchaseStatus === "delivered"
-                          ? "bg-white text-indigo-700 shadow-2xs"
+                          ? "bg-white text-indigo-700 shadow-xs"
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
@@ -242,9 +248,9 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                     <button
                       type="button"
                       onClick={() => setPurchaseStatus("pending")}
-                      className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      className={`py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                         purchaseStatus === "pending"
-                          ? "bg-white text-amber-800 shadow-2xs"
+                          ? "bg-white text-amber-800 shadow-xs"
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
@@ -253,24 +259,22 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                   </div>
                 </div>
 
-                {/* Arrival Date */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                    {purchaseStatus === "delivered" ? "Date of Physical Arrival" : "Expected Date of Arrival"} <span className="text-rose-500">*</span>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    {purchaseStatus === "delivered" ? "Date of Arrival" : "Expected Arrival Date"} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="date"
                     value={purchaseDate}
                     onChange={(e) => setPurchaseDate(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 font-mono"
+                    className={`${inputBase} font-mono`}
                     required
                   />
                 </div>
 
-                {/* Quantity and Cost Per Ton */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                       {purchaseStatus === "delivered" ? "Quantity Received (MT)" : "Expected Quantity (MT)"} <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
@@ -281,17 +285,17 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                         placeholder="e.g. 15.50"
                         value={purchaseQty}
                         onChange={(e) => setPurchaseQty(e.target.value)}
-                        className="w-full text-xs p-2.5 pr-12 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 font-mono font-bold"
+                        className={`${inputBase} pr-10 font-mono font-bold`}
                         required
                       />
-                      <div className="absolute right-3 top-2.5 text-[10px] text-slate-500 font-bold tracking-wider pointer-events-none">
+                      <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 font-bold pointer-events-none">
                         MT
-                      </div>
+                      </span>
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                       Supplier / Vendor
                     </label>
                     <input
@@ -299,15 +303,14 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                       placeholder="e.g. Apex Steel & Alloys"
                       value={supplier}
                       onChange={(e) => setSupplier(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900"
+                      className={inputBase}
                     />
                   </div>
                 </div>
 
-                {/* Cost Per Ton (INR) */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                    Rate / Cost Per Ton (&#8377; / MT) <span className="text-slate-400 font-normal lowercase">(optional)</span>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Rate / Cost Per Ton (&#8377; / MT) <span className="text-slate-400 font-normal">(optional)</span>
                   </label>
                   <div className="relative">
                     <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-500 pointer-events-none">
@@ -320,47 +323,46 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                       placeholder="e.g. 68500"
                       value={costPerTon}
                       onChange={(e) => setCostPerTon(e.target.value)}
-                      className="w-full text-xs p-2.5 pl-7 pr-14 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 font-mono"
+                      className={`${inputBase} pl-7 pr-14 font-mono`}
                     />
-                    <span className="absolute right-3 top-2.5 text-[10px] text-slate-500 font-bold pointer-events-none">
+                    <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 font-semibold pointer-events-none">
                       INR/MT
                     </span>
                   </div>
                 </div>
 
-                {/* Notes */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                     {purchaseStatus === "delivered" ? "Arrival Notes" : "Consignment Notes"}
                   </label>
                   <textarea
                     rows={2}
                     placeholder={
                       purchaseStatus === "delivered"
-                        ? "Carrier details, bill of lading, quality inspection notes..."
-                        : "Order references, buffer planning, expected dispatch dates..."
+                        ? "Carrier details, bill of lading, quality notes..."
+                        : "Order references, buffer planning, dispatch details..."
                     }
                     value={purchaseNotes}
                     onChange={(e) => setPurchaseNotes(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 resize-none"
+                    className={`${inputBase} resize-none`}
                   />
                 </div>
               </div>
 
               <button
                 type="submit"
-                className={`w-full py-2.5 text-white font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer mt-4 uppercase tracking-wider ${
+                className={`w-full py-2.5 text-white font-semibold text-xs rounded-xl transition-all shadow-xs cursor-pointer mt-4 ${
                   purchaseStatus === "delivered"
                     ? "bg-indigo-600 hover:bg-indigo-700"
                     : "bg-amber-600 hover:bg-amber-700"
                 }`}
               >
-                {purchaseStatus === "delivered" ? "Log Raw Material Reception (MT)" : "Schedule Pending Consignment (MT)"}
+                {purchaseStatus === "delivered" ? "Log Raw Material Reception" : "Schedule Pending Consignment"}
               </button>
             </form>
           ) : (
             <form onSubmit={handleProductionSubmit} className="space-y-4 flex flex-col h-full justify-between" id="production-form">
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 {prodError && (
                   <div className="bg-rose-50 text-rose-800 text-xs p-3 rounded-xl flex items-center gap-2 border border-rose-200">
                     <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
@@ -375,25 +377,23 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                   </div>
                 )}
 
-                {/* Run Date */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                     Production Date <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="date"
                     value={prodDate}
                     onChange={(e) => setProdDate(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 font-mono"
+                    className={`${inputBase} font-mono`}
                     required
                   />
                 </div>
 
-                {/* Grid for Production Lines */}
                 <div className="grid grid-cols-3 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-bold text-indigo-700 uppercase mb-1">
-                      Rajkumar group (MT)
+                    <label className="block text-[11px] font-semibold text-indigo-700 mb-1">
+                      Rajkumar (MT)
                     </label>
                     <input
                       type="number"
@@ -402,12 +402,12 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                       placeholder="0.00"
                       value={line1Qty}
                       onChange={(e) => setLine1Qty(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 font-mono font-bold text-center"
+                      className={`${inputBase} font-mono font-bold text-center`}
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-emerald-700 uppercase mb-1">
-                      Shatrughan group (MT)
+                    <label className="block text-[11px] font-semibold text-emerald-700 mb-1">
+                      Shatrughan (MT)
                     </label>
                     <input
                       type="number"
@@ -416,12 +416,12 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                       placeholder="0.00"
                       value={line2Qty}
                       onChange={(e) => setLine2Qty(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all text-slate-900 font-mono font-bold text-center"
+                      className={`${inputBase} font-mono font-bold text-center`}
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-amber-700 uppercase mb-1">
-                      Shivkumar group (MT)
+                    <label className="block text-[11px] font-semibold text-amber-700 mb-1">
+                      Shivkumar (MT)
                     </label>
                     <input
                       type="number"
@@ -430,15 +430,14 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                       placeholder="0.00"
                       value={line3Qty}
                       onChange={(e) => setLine3Qty(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all text-slate-900 font-mono font-bold text-center"
+                      className={`${inputBase} font-mono font-bold text-center`}
                     />
                   </div>
                 </div>
 
-                {/* Optional Spec, Actual Raw Consumed, and Yield % */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                       Product / Size Spec
                     </label>
                     <input
@@ -446,11 +445,11 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                       placeholder="e.g. 52mm / 0.25mm"
                       value={productSpec}
                       onChange={(e) => setProductSpec(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900"
+                      className={inputBase}
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                       Actual Raw Used (MT)
                     </label>
                     <input
@@ -460,11 +459,11 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                       placeholder={`Auto (${(previewLineSum * 2).toFixed(2)})`}
                       value={rawConsumedInput}
                       onChange={(e) => setRawConsumedInput(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 font-mono"
+                      className={`${inputBase} font-mono`}
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                       Yield % <span className="text-slate-400 font-normal">(def. 50%)</span>
                     </label>
                     <input
@@ -476,62 +475,58 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                       value={yieldPercentInput}
                       onChange={(e) => setYieldPercentInput(e.target.value)}
                       disabled={Boolean(rawConsumedInput.trim())}
-                      className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 font-mono disabled:opacity-50"
+                      className={`${inputBase} font-mono disabled:opacity-50`}
                     />
                   </div>
                 </div>
 
-                {/* Notes */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                     Production Notes
                   </label>
                   <textarea
                     rows={1}
-                    placeholder="Shift details, line downtime, calibration adjustments..."
+                    placeholder="Shift details, downtime, calibration notes..."
                     value={prodNotes}
                     onChange={(e) => setProdNotes(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 resize-none"
+                    className={`${inputBase} resize-none`}
                   />
                 </div>
 
-                {/* Pre-Submission Live Conversion Summary Card */}
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col gap-2">
-                  <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
+                {/* Live Conversion Summary */}
+                <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-3 flex flex-col gap-2">
+                  <span className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
                     <Info className="w-3.5 h-3.5 text-indigo-600" />
-                    Live Material Conversion Preview ({previewEffectiveYield.toFixed(1)}% Yield)
+                    Conversion Preview ({previewEffectiveYield.toFixed(1)}% Yield)
                   </span>
-                  <div className="grid grid-cols-3 gap-2 text-center mt-1">
-                    <div className="bg-white p-2 rounded-lg border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] font-bold text-slate-500 block uppercase">Finished Output</span>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="bg-white p-2 rounded-lg border border-slate-200/70">
+                      <span className="text-[10px] font-medium text-slate-500 block">Finished</span>
                       <span className="text-xs font-bold text-slate-900 font-mono mt-0.5 block">
                         {previewLineSum.toFixed(2)} MT
                       </span>
                     </div>
-                    <div className="bg-white p-2 rounded-lg border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] font-bold text-slate-500 block uppercase">Raw Consumed</span>
+                    <div className="bg-white p-2 rounded-lg border border-slate-200/70">
+                      <span className="text-[10px] font-medium text-slate-500 block">Raw Used</span>
                       <span className="text-xs font-bold text-amber-700 font-mono mt-0.5 block">
                         -{previewRawConsumption.toFixed(2)} MT
                       </span>
                     </div>
-                    <div className="bg-white p-2 rounded-lg border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] font-bold text-slate-500 block uppercase">Scrap Created</span>
-                      <span className="text-xs font-bold text-slate-600 font-mono mt-0.5 block">
+                    <div className="bg-white p-2 rounded-lg border border-slate-200/70">
+                      <span className="text-[10px] font-medium text-slate-500 block">Scrap</span>
+                      <span className="text-xs font-bold text-slate-700 font-mono mt-0.5 block">
                         +{previewScrapYield.toFixed(2)} MT
                       </span>
                     </div>
                   </div>
-                  <p className="text-[10px] text-slate-500 leading-normal text-center">
-                    Defaults to 50% yield (2.0&times; raw steel reel) when actual raw or yield % is left blank.
-                  </p>
                 </div>
               </div>
 
               <button
                 type="submit"
-                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer mt-4 uppercase tracking-wider"
+                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl transition-all shadow-xs cursor-pointer mt-4"
               >
-                Add Daily Production Entry (MT)
+                Add Daily Production Entry
               </button>
             </form>
           )}

@@ -122,29 +122,33 @@ export default function LogsTable({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col h-full" id="audit-trail-panel">
+    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col h-full" id="audit-trail-panel">
       {/* Table Header */}
       <div className="p-5 bg-white border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-            <ListFilter className="w-4 h-4 text-indigo-600" />
-            Operational Audit Trails &amp; Historical Logs
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Trace, edit, verify, or remove historical database entries with complete data integrity.
-          </p>
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+            <ListFilter className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Operational Audit Trails
+            </h3>
+            <p className="text-xs text-slate-500">
+              Inspect, edit, or verify historical production and delivery logs
+            </p>
+          </div>
         </div>
 
         {/* Tab Swappers and Search */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
             <input
               type="text"
-              placeholder="Search by date, notes, etc..."
+              placeholder="Search date, spec, notes..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono w-48 sm:w-56"
+              className="bg-slate-50/70 border border-slate-200 rounded-xl pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 font-mono w-44 sm:w-52 transition-all"
             />
             {searchTerm && (
               <button
@@ -156,35 +160,35 @@ export default function LogsTable({
             )}
           </div>
 
-          <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-semibold self-start gap-1">
+          <div className="flex bg-slate-100/90 p-1 rounded-xl text-xs font-semibold self-start gap-1">
             <button
               onClick={() => setActiveTab("production")}
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                 activeTab === "production"
-                  ? "bg-white text-slate-900 shadow-2xs font-bold"
+                  ? "bg-white text-slate-900 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <Activity className="w-3.5 h-3.5 text-indigo-600" />
-              Production Runs ({production.length})
+              <span>Runs ({production.length})</span>
             </button>
             <button
               onClick={() => setActiveTab("purchases")}
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                 activeTab === "purchases"
-                  ? "bg-white text-slate-900 shadow-2xs font-bold"
+                  ? "bg-white text-slate-900 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <Truck className="w-3.5 h-3.5 text-emerald-600" />
-              Raw Deliveries ({purchases.length})
+              <span>Deliveries ({purchases.length})</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* Table Content */}
-      <div className="flex-1 overflow-x-auto overflow-y-auto max-h-[460px] bg-white">
+      <div className="flex-1 overflow-x-auto overflow-y-auto max-h-[520px] bg-white">
         {activeTab === "production" ? (
           sortedProduction.length === 0 ? (
             <div className="p-12 text-center text-xs text-slate-400 font-medium font-mono">

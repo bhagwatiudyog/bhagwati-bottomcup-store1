@@ -962,85 +962,71 @@ export function StoreRoomManagement({
         ))}
       </datalist>
 
-      {/* Top Banner / Hero Card */}
+      {/* Top Store Room Header Card */}
       <div
-        className={`rounded-2xl p-5 sm:p-6 shadow-sm border relative overflow-hidden transition-all ${
+        className={`rounded-2xl p-5 sm:p-6 border transition-all ${
           isLight
-            ? "bg-white border-slate-200/90 shadow-slate-200/60"
-            : "bg-[#161920] border-slate-800 shadow-xl"
+            ? "bg-white border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+            : "bg-[#111827] border-slate-800 shadow-xl"
         }`}
       >
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 via-indigo-500 to-emerald-500"></div>
-
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex items-start gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
             <div
-              className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-xs shrink-0 mt-0.5 border ${
+              className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
                 isLight
-                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                  ? "bg-amber-50 text-amber-600 border-amber-200/80"
                   : "bg-amber-500/10 text-amber-400 border-amber-500/30"
               }`}
             >
-              <Boxes className="w-6 h-6" />
+              <Boxes className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
                 <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded uppercase tracking-wider border ${
+                  className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
                     isLight
-                      ? "bg-amber-50 text-amber-800 border-amber-300"
+                      ? "bg-amber-50 text-amber-800 border-amber-200"
                       : "bg-amber-500/15 text-amber-400 border-amber-500/30"
                   }`}
                 >
-                  BHAGWATI UDYOG
-                </span>
-                <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded uppercase tracking-wider border ${
-                    isLight
-                      ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                      : "bg-indigo-500/10 text-indigo-400 border-indigo-500/20"
-                  }`}
-                >
-                  Store Room Management
-                </span>
-                <span className="text-[11px] font-mono text-slate-500">
-                  Store A &bull; Store B &bull; Store C
+                  Store A &middot; Store B &middot; Store C
                 </span>
               </div>
               <h2
-                className={`text-xl font-black uppercase tracking-tight ${
-                  isLight ? "text-slate-900" : "text-white"
+                className={`text-xl font-bold tracking-tight ${
+                  isLight ? "text-slate-950" : "text-white"
                 }`}
               >
-                Store Room &amp; Shelf Inventory Ledger
+                Store Room &amp; Shelf Inventory
               </h2>
-              <p className={`text-xs mt-0.5 ${isLight ? "text-slate-600" : "text-slate-400"}`}>
-                Multi-store inventory balance, shelf tracking, spreadsheet inward/outward batch entries, and print sheets.
+              <p className={`text-xs mt-0.5 ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                Multi-store shelf balances, inward/outward batch entries, and printable shopfloor registers.
               </p>
             </div>
           </div>
 
-          {/* Quick Utility Actions + Theme Switcher */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          {/* Utility Actions + Theme Switcher */}
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={toggleTheme}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
                 isLight
-                  ? "bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800 shadow-2xs"
-                  : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-amber-300 shadow-sm"
+                  ? "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
+                  : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-amber-300"
               }`}
               title="Toggle Light / Dark Mode for Store Room"
             >
               {isLight ? (
                 <>
-                  <Sun className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Light Theme Active</span>
+                  <Sun className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Light</span>
                 </>
               ) : (
                 <>
                   <Moon className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Dark Theme Active</span>
+                  <span>Dark</span>
                 </>
               )}
             </button>
@@ -1048,10 +1034,10 @@ export function StoreRoomManagement({
             <button
               type="button"
               onClick={() => setShowPrintModal(true)}
-              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer border shadow-2xs ${
+              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer border ${
                 isLight
-                  ? "bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900 shadow-xs"
-                  : "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-300"
+                  ? "bg-white hover:bg-slate-50 border-slate-200 text-slate-700"
+                  : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200"
               }`}
               title="Print empty spreadsheet register for daily manual logbook entry"
             >
@@ -1063,13 +1049,13 @@ export function StoreRoomManagement({
               <button
                 type="button"
                 onClick={() => setShowCreateShelfModal(true)}
-                className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer border shadow-2xs ${
+                className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer border ${
                   isLight
-                    ? "bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-800 font-bold"
-                    : "bg-indigo-600/20 hover:bg-indigo-600/30 border-indigo-500/40 text-indigo-300"
+                    ? "bg-indigo-600 hover:bg-indigo-700 border-indigo-600 text-white shadow-xs"
+                    : "bg-indigo-600 hover:bg-indigo-500 border-indigo-500 text-white"
                 }`}
               >
-                <FolderPlus className="w-3.5 h-3.5 text-indigo-600" />
+                <FolderPlus className="w-3.5 h-3.5" />
                 <span>+ Create Shelf</span>
               </button>
             )}
@@ -1077,10 +1063,10 @@ export function StoreRoomManagement({
             <button
               type="button"
               onClick={() => setShowBackupModal(true)}
-              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer border shadow-2xs ${
+              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer border ${
                 isLight
-                  ? "bg-white hover:bg-slate-50 border-slate-300 text-slate-800 hover:border-slate-400"
-                  : "bg-slate-900 hover:bg-slate-800 border-slate-700/80 text-slate-300"
+                  ? "bg-white hover:bg-slate-50 border-slate-200 text-slate-700"
+                  : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300"
               }`}
               title="Download or restore database backup"
             >
@@ -1092,50 +1078,56 @@ export function StoreRoomManagement({
 
         {/* Sub-Navigation Tabs */}
         <div
-          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-6 pt-5 border-t ${
-            isLight ? "border-slate-200" : "border-slate-800/80"
+          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-5 pt-4 border-t ${
+            isLight ? "border-slate-100" : "border-slate-800"
           }`}
         >
           <div
-            className={`grid grid-cols-2 sm:flex p-1 rounded-xl border w-full sm:w-auto shadow-2xs gap-1 ${
-              isLight ? "bg-slate-100 border-slate-200" : "bg-[#0F1115] border-slate-800"
+            className={`grid grid-cols-2 sm:flex p-1 rounded-xl w-full sm:w-auto gap-1 ${
+              isLight ? "bg-slate-100/90" : "bg-[#0B0F17] border border-slate-800"
             }`}
           >
             <button
               type="button"
               onClick={() => setSubTab("entries")}
-              className={`px-2 sm:px-4 py-2 sm:py-2.5 rounded-lg text-xs font-semibold font-sans transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer text-center ${
+              className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 subTab === "entries"
-                  ? "bg-amber-600 text-white shadow-sm font-bold"
+                  ? isLight
+                    ? "bg-white text-slate-950 shadow-xs"
+                    : "bg-amber-600 text-white shadow-xs"
                   : isLight
-                  ? "text-slate-600 hover:text-slate-900 hover:bg-white/80"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
+                  ? "text-slate-600 hover:text-slate-900"
+                  : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <FileSpreadsheet className="w-4 h-4 shrink-0" />
+              <FileSpreadsheet className={`w-3.5 h-3.5 shrink-0 ${subTab === "entries" && isLight ? "text-amber-600" : ""}`} />
               <span className="truncate">Make Entries</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSubTab("stock")}
-              className={`px-2 sm:px-4 py-2 sm:py-2.5 rounded-lg text-xs font-semibold font-sans transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer text-center ${
+              className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 subTab === "stock"
-                  ? "bg-indigo-600 text-white shadow-sm font-bold"
+                  ? isLight
+                    ? "bg-white text-slate-950 shadow-xs"
+                    : "bg-indigo-600 text-white shadow-xs"
                   : isLight
-                  ? "text-slate-600 hover:text-slate-900 hover:bg-white/80"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
+                  ? "text-slate-600 hover:text-slate-900"
+                  : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <PackageCheck className="w-4 h-4 shrink-0" />
+              <PackageCheck className={`w-3.5 h-3.5 shrink-0 ${subTab === "stock" && isLight ? "text-indigo-600" : ""}`} />
               <span className="truncate">Current Stock</span>
               <span
-                className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none ${
+                className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-semibold leading-none ${
                   subTab === "stock"
-                    ? "bg-white/20 text-white"
+                    ? isLight
+                      ? "bg-indigo-50 text-indigo-700"
+                      : "bg-white/20 text-white"
                     : isLight
-                    ? "bg-slate-200 text-slate-700"
-                    : "bg-black/40 text-slate-300"
+                    ? "bg-slate-200/80 text-slate-700"
+                    : "bg-slate-800 text-slate-300"
                 }`}
               >
                 {stockBalanceRows.length}
@@ -1145,23 +1137,27 @@ export function StoreRoomManagement({
             <button
               type="button"
               onClick={() => setSubTab("search")}
-              className={`px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-lg text-xs font-bold font-sans transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer text-center ${
+              className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 subTab === "search"
-                  ? "bg-blue-600 text-white shadow-sm font-black"
+                  ? isLight
+                    ? "bg-white text-slate-950 shadow-xs"
+                    : "bg-blue-600 text-white shadow-xs"
                   : isLight
-                  ? "text-slate-600 hover:text-slate-900 hover:bg-white/80"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
+                  ? "text-slate-600 hover:text-slate-900"
+                  : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Search className="w-4 h-4 shrink-0" />
+              <Search className={`w-3.5 h-3.5 shrink-0 ${subTab === "search" && isLight ? "text-blue-600" : ""}`} />
               <span className="truncate">Search Records</span>
               <span
-                className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none ${
+                className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-semibold leading-none ${
                   subTab === "search"
-                    ? "bg-white/20 text-white"
+                    ? isLight
+                      ? "bg-blue-50 text-blue-700"
+                      : "bg-white/20 text-white"
                     : isLight
-                    ? "bg-slate-200 text-slate-700"
-                    : "bg-black/40 text-slate-300"
+                    ? "bg-slate-200/80 text-slate-700"
+                    : "bg-slate-800 text-slate-300"
                 }`}
               >
                 {items.length}
@@ -1171,23 +1167,27 @@ export function StoreRoomManagement({
             <button
               type="button"
               onClick={() => setSubTab("shelves")}
-              className={`px-2 sm:px-4 py-2 sm:py-2.5 rounded-lg text-xs font-semibold font-sans transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer text-center ${
+              className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 subTab === "shelves"
-                  ? "bg-emerald-600 text-white shadow-sm font-bold"
+                  ? isLight
+                    ? "bg-white text-slate-950 shadow-xs"
+                    : "bg-emerald-600 text-white shadow-xs"
                   : isLight
-                  ? "text-slate-600 hover:text-slate-900 hover:bg-white/80"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
+                  ? "text-slate-600 hover:text-slate-900"
+                  : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Layers className="w-4 h-4 shrink-0" />
+              <Layers className={`w-3.5 h-3.5 shrink-0 ${subTab === "shelves" && isLight ? "text-emerald-600" : ""}`} />
               <span className="truncate">Directory</span>
               <span
-                className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none ${
+                className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-semibold leading-none ${
                   subTab === "shelves"
-                    ? "bg-black/25 text-white"
+                    ? isLight
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-white/20 text-white"
                     : isLight
-                    ? "bg-slate-200 text-slate-700"
-                    : "bg-black/40 text-slate-300"
+                    ? "bg-slate-200/80 text-slate-700"
+                    : "bg-slate-800 text-slate-300"
                 }`}
               >
                 {shelves.length}
@@ -1202,7 +1202,7 @@ export function StoreRoomManagement({
           >
             {user ? (
               <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-medium ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-medium ${
                   isLight
                     ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                     : "bg-emerald-950/40 border-emerald-800 text-emerald-300"
@@ -1215,21 +1215,21 @@ export function StoreRoomManagement({
                   </>
                 ) : (
                   <>
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                     <span>Cloud SQL Synced</span>
                   </>
                 )}
               </span>
             ) : (
               <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-medium ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-medium ${
                   isLight
-                    ? "bg-amber-50 border-amber-300 text-amber-900"
+                    ? "bg-amber-50 border-amber-200 text-amber-900"
                     : "bg-amber-950/30 border-amber-700 text-amber-300"
                 }`}
               >
-                <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                <span>Local Browser Only (Not Synced)</span>
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                <span>Local Browser Only</span>
               </span>
             )}
           </div>
