@@ -1,0 +1,731 @@
+import { useState } from "react";
+import { ListFilter, Calendar, Trash2, Truck, Activity, Edit2, CheckCircle, Clock, Search, X, Check, ArrowRight } from "lucide-react";
+import { PurchaseLog, ProductionLog } from "../types";
+
+interface LogsTableProps {
+  purchases: PurchaseLog[];
+  production: ProductionLog[];
+  onDeletePurchase: (id: string) => void;
+  onDeleteProduction: (id: string) => void;
+  onUpdatePurchase?: (updated: PurchaseLog) => void;
+  onUpdateProduction?: (updated: ProductionLog) => void;
+  canEdit?: boolean;
+}
+
+export default function LogsTable({
+  purchases,
+  production,
+  onDeletePurchase,
+  onDeleteProduction,
+  onUpdatePurchase,
+  onUpdateProduction,
+  canEdit = true,
+}: LogsTableProps) {
+  const [activeTab, setActiveTab] = useState<"production" | "purchases">("production");
+  const [searchTerm, setSearchTerm] = useState("");
+
+  // Custom Confirmation Modal State for Deletion
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    id: string;
+    type: "production" | "purchase";
+    date: string;
+    detail: string;
+  } | null>(null);
+
+  // Modal Editing State for Purchase Logs
+  const [editingPurchase, setEditingPurchase] = useState<PurchaseLog | null>(null);
+
+  // Modal Editing State for Production Logs
+  const [editingProduction, setEditingProduction] = useState<ProductionLog | null>(null);
+
+  // Quick Inline Quantity Editing for Purchases
+  const [quickEditId, setQuickEditId] = useState<string | null>(null);
+  const [quickEditQty, setQuickEditQty] = useState<string>("");
+
+  // Today's date string YYYY-MM-DD
+  const todayStr = new Date().toISOString().split("T")[0];
+
+  // Helper to check if purchase is pending
+  const isPurchasePending = (log: PurchaseLog) => {
+    return log.status === "pending" || (log.status !== "delivered" && log.date > todayStr);
+  };
+
+  // Safe Date Math for shifting dates without UTC timezone offset errors
+  const shiftDateStr = (dateStr: string, days: number): string => {
+    const parts = dateStr.split("-").map(Number);
+    if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
+      const d = new Date(parts[0], parts[1] - 1, parts[2] + days);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    }
+    return dateStr;
+  };
+
+  // Sorted & Filtered logs (newest first)
+  const sortedPurchases = [...purchases]
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .filter((p) => {
+      if (!searchTerm) return true;
+      const s = searchTerm.toLowerCase();
+      return (
+        p.date.includes(s) ||
+        p.supplier.toLowerCase().includes(s) ||
+        (p.notes && p.notes.toLowerCase().includes(s)) ||
+        p.quantity.toString().includes(s)
+      );
+    });
+
+  const sortedProduction = [...production]
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .filter((prod) => {
+      if (!searchTerm) return true;
+      const s = searchTerm.toLowerCase();
+      return (
+        prod.date.includes(s) ||
+        (prod.notes && prod.notes.toLowerCase().includes(s)) ||
+        prod.line1.toString().includes(s) ||
+        prod.line2.toString().includes(s) ||
+        prod.line3.toString().includes(s)
+      );
+    });
+
+  // Handlers for pending consignments
+  const handleMarkAsDelivered = (log: PurchaseLog, customDate?: string) => {
+    onUpdatePurchase?.({
+      ...log,
+      status: "delivered",
+      date: customDate || todayStr,
+    });
+  };
+
+  const handleQuickSaveQty = (log: PurchaseLog) => {
+    const qtyNum = parseFloat(quickEditQty);
+    if (!isNaN(qtyNum) && qtyNum > 0) {
+      onUpdatePurchase?.({
+        ...log,
+        quantity: qtyNum,
+      });
+      setQuickEditId(null);
+    }
+  };
+
+  const handleIncreaseDeliveryTime = (log: PurchaseLog, days: number) => {
+    const newDateStr = shiftDateStr(log.date, days);
+    onUpdatePurchase?.({
+      ...log,
+      date: newDateStr,
+    });
+  };
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col h-full" id="audit-trail-panel">
+      {/* Table Header */}
+      <div className="p-5 bg-white border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+            <ListFilter className="w-4 h-4 text-indigo-600" />
+            Operational Audit Trails &amp; Historical Logs
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Trace, edit, verify, or remove historical database entries with complete data integrity.
+          </p>
+        </div>
+
+        {/* Tab Swappers and Search */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Search by date, notes, etc..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono w-48 sm:w-56"
+            />
+            {searchTerm && (
+              <button
+                onClick={() => setSearchTerm("")}
+                className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-semibold self-start gap-1">
+            <button
+              onClick={() => setActiveTab("production")}
+              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                activeTab === "production"
+                  ? "bg-white text-slate-900 shadow-2xs font-bold"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5 text-indigo-600" />
+              Production Runs ({production.length})
+            </button>
+            <button
+              onClick={() => setActiveTab("purchases")}
+              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                activeTab === "purchases"
+                  ? "bg-white text-slate-900 shadow-2xs font-bold"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Truck className="w-3.5 h-3.5 text-emerald-600" />
+              Raw Deliveries ({purchases.length})
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Table Content */}
+      <div className="flex-1 overflow-y-auto max-h-[420px] bg-white">
+        {activeTab === "production" ? (
+          sortedProduction.length === 0 ? (
+            <div className="p-12 text-center text-xs text-slate-400 font-medium font-mono">
+              {searchTerm ? "No matching production records found." : "No production records in database."}
+            </div>
+          ) : (
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider bg-slate-50 sticky top-0 z-10">
+                  <th className="py-3 px-4 font-bold">Date</th>
+                  <th className="py-3 px-3 text-right text-indigo-700 font-bold">Rajkumar (MT)</th>
+                  <th className="py-3 px-3 text-right text-emerald-700 font-bold">Shatrughan (MT)</th>
+                  <th className="py-3 px-3 text-right text-amber-700 font-bold">Shivkumar (MT)</th>
+                  <th className="py-3 px-3 text-right text-slate-900 font-bold">Total Finished (MT)</th>
+                  <th className="py-3 px-3 text-right text-amber-800 font-bold">Raw Consumed (MT)</th>
+                  <th className="py-3 px-4 text-center font-bold">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono">
+                {sortedProduction.map((log) => {
+                  const dayTotal = log.line1 + log.line2 + log.line3;
+                  const rawConsumed = dayTotal * 2.0;
+
+                  return (
+                    <tr key={log.id} className="hover:bg-slate-50/80 transition-colors group">
+                      <td className="py-2.5 px-4 font-mono font-medium text-slate-800">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                          <span>{log.date}</span>
+                        </div>
+                        {log.notes && (
+                          <p className="text-[11px] text-slate-500 font-sans italic mt-0.5 max-w-xs truncate" title={log.notes}>
+                            {log.notes}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-slate-700 font-semibold">{log.line1.toFixed(2)}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-700 font-semibold">{log.line2.toFixed(2)}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-700 font-semibold">{log.line3.toFixed(2)}</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-slate-900">{dayTotal.toFixed(2)}</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-amber-800">{rawConsumed.toFixed(2)}</td>
+                      <td className="py-2.5 px-4 text-center">
+                        {canEdit && (
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              onClick={() => setEditingProduction(log)}
+                              className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all cursor-pointer"
+                              title="Edit run"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                setDeleteConfirm({
+                                  id: log.id,
+                                  type: "production",
+                                  date: log.date,
+                                  detail: `Total output: ${dayTotal.toFixed(2)} MT (Raw Consumed: ${rawConsumed.toFixed(2)} MT)`,
+                                });
+                              }}
+                              className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
+                              title="Delete entry"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )
+        ) : (
+          sortedPurchases.length === 0 ? (
+            <div className="p-12 text-center text-xs text-slate-400 font-medium font-mono">
+              {searchTerm ? "No matching raw material deliveries found." : "No raw material deliveries in database."}
+            </div>
+          ) : (
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider bg-slate-50 sticky top-0 z-10">
+                  <th className="py-3 px-4 font-bold">Delivery Date</th>
+                  <th className="py-3 px-3 font-bold">Supplier</th>
+                  <th className="py-3 px-3 font-bold">Status</th>
+                  <th className="py-3 px-3 text-right font-bold">Quantity (MT)</th>
+                  <th className="py-3 px-4 text-center font-bold">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono">
+                {sortedPurchases.map((log) => {
+                  const isPending = isPurchasePending(log);
+                  const isOverdue = isPending && log.date < todayStr;
+
+                  return (
+                    <tr key={log.id} className="hover:bg-slate-50/80 transition-colors group">
+                      <td className="py-2.5 px-4 font-mono font-medium text-slate-800">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                          <span>{log.date}</span>
+                        </div>
+                        {log.notes && (
+                          <p className="text-[11px] text-slate-500 font-sans italic mt-0.5 max-w-xs truncate" title={log.notes}>
+                            {log.notes}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 font-sans text-slate-700 font-medium">
+                        {log.supplier || "Standard"}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        {isPending ? (
+                          isOverdue ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                              <Clock className="w-3 h-3 text-rose-600" /> Overdue
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              <Clock className="w-3 h-3 text-amber-600" /> Pending Consignment
+                            </span>
+                          )
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            <CheckCircle className="w-3 h-3 text-emerald-600" /> Delivered Stock
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        {quickEditId === log.id ? (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={quickEditQty}
+                              onChange={(e) => setQuickEditQty(e.target.value)}
+                              className="w-20 px-2 py-0.5 border border-indigo-400 rounded text-xs bg-white text-slate-900 font-bold text-right"
+                              autoFocus
+                            />
+                            <button
+                              onClick={() => handleQuickSaveQty(log)}
+                              className="p-1 text-emerald-600 hover:bg-emerald-50 rounded cursor-pointer"
+                              title="Save"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => setQuickEditId(null)}
+                              className="p-1 text-slate-400 hover:bg-slate-100 rounded cursor-pointer"
+                              title="Cancel"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-end gap-2">
+                            <span className={`font-bold text-xs ${isPending ? (isOverdue ? 'text-rose-700' : 'text-amber-800') : 'text-emerald-800'}`}>
+                              {log.quantity.toFixed(2)} MT
+                            </span>
+                            {canEdit && (
+                              <button
+                                onClick={() => {
+                                  setQuickEditId(log.id);
+                                  setQuickEditQty(log.quantity.toString());
+                                }}
+                                className="p-1 text-slate-400 hover:text-slate-600 rounded cursor-pointer"
+                                title="Quick edit quantity"
+                              >
+                                <Edit2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          {isPending && canEdit && (
+                            <div className="flex items-center gap-1.5 justify-center">
+                              <button
+                                onClick={() => handleMarkAsDelivered(log)}
+                                className="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-all"
+                                title="Mark this consignment as received today"
+                              >
+                                <CheckCircle className="w-3 h-3 text-emerald-600" />
+                                <span>Mark Received</span>
+                              </button>
+
+                              <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                                <span className="text-[10px] text-slate-500 font-bold px-1">
+                                  Delay:
+                                </span>
+                                <button
+                                  onClick={() => handleIncreaseDeliveryTime(log, 1)}
+                                  className="px-1.5 py-0.5 hover:bg-white text-amber-800 rounded text-[10px] font-bold cursor-pointer"
+                                  title="Delay by +1 day"
+                                >
+                                  +1D
+                                </button>
+                                <button
+                                  onClick={() => handleIncreaseDeliveryTime(log, 3)}
+                                  className="px-1.5 py-0.5 hover:bg-white text-amber-800 rounded text-[10px] font-bold cursor-pointer"
+                                  title="Delay by +3 days"
+                                >
+                                  +3D
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {canEdit && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => setEditingPurchase(log)}
+                                className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all cursor-pointer"
+                                title="Full edit"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setDeleteConfirm({
+                                    id: log.id,
+                                    type: "purchase",
+                                    date: log.date,
+                                    detail: `${log.quantity.toFixed(2)} MT of Raw Material (${isPending ? 'Pending Consignment' : 'Delivered Stock'})`,
+                                  });
+                                }}
+                                className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
+                                title="Delete entry"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )
+        )}
+      </div>
+
+      {/* Full Edit Modal for Purchase Log */}
+      {editingPurchase && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                <Truck className="w-4 h-4 text-indigo-600" />
+                Edit Raw Material Log
+              </h4>
+              <button
+                onClick={() => setEditingPurchase(null)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (editingPurchase && onUpdatePurchase) {
+                  onUpdatePurchase(editingPurchase);
+                  setEditingPurchase(null);
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  Status
+                </label>
+                <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPurchase({ ...editingPurchase, status: "delivered" })}
+                    className={`py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      editingPurchase.status === "delivered"
+                        ? "bg-white text-indigo-700 shadow-2xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Delivered Stock
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPurchase({ ...editingPurchase, status: "pending" })}
+                    className={`py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      editingPurchase.status === "pending"
+                        ? "bg-white text-amber-800 shadow-2xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Pending Consignment
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  Date
+                </label>
+                <input
+                  type="date"
+                  value={editingPurchase.date}
+                  onChange={(e) => setEditingPurchase({ ...editingPurchase, date: e.target.value })}
+                  className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 font-mono"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  Quantity (MT)
+                </label>
+                <input
+                  type="number"
+                  step="0.001"
+                  min="0.001"
+                  value={editingPurchase.quantity}
+                  onChange={(e) => setEditingPurchase({ ...editingPurchase, quantity: parseFloat(e.target.value) || 0 })}
+                  className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 font-mono font-bold"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  Supplier
+                </label>
+                <input
+                  type="text"
+                  value={editingPurchase.supplier}
+                  onChange={(e) => setEditingPurchase({ ...editingPurchase, supplier: e.target.value })}
+                  className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  Notes
+                </label>
+                <textarea
+                  rows={2}
+                  value={editingPurchase.notes || ""}
+                  onChange={(e) => setEditingPurchase({ ...editingPurchase, notes: e.target.value })}
+                  className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 resize-none"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingPurchase(null)}
+                  className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl cursor-pointer"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Full Edit Modal for Production Log */}
+      {editingProduction && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                <Activity className="w-4 h-4 text-indigo-600" />
+                Edit Production Run
+              </h4>
+              <button
+                onClick={() => setEditingProduction(null)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (editingProduction && onUpdateProduction) {
+                  onUpdateProduction(editingProduction);
+                  setEditingProduction(null);
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  Production Date
+                </label>
+                <input
+                  type="date"
+                  value={editingProduction.date}
+                  onChange={(e) => setEditingProduction({ ...editingProduction, date: e.target.value })}
+                  className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 font-mono"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-indigo-700 uppercase mb-1">
+                    Rajkumar (MT)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editingProduction.line1}
+                    onChange={(e) => setEditingProduction({ ...editingProduction, line1: parseFloat(e.target.value) || 0 })}
+                    className="w-full text-xs p-2 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 font-mono text-center font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-emerald-700 uppercase mb-1">
+                    Shatrughan (MT)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editingProduction.line2}
+                    onChange={(e) => setEditingProduction({ ...editingProduction, line2: parseFloat(e.target.value) || 0 })}
+                    className="w-full text-xs p-2 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 font-mono text-center font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-amber-700 uppercase mb-1">
+                    Shivkumar (MT)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editingProduction.line3}
+                    onChange={(e) => setEditingProduction({ ...editingProduction, line3: parseFloat(e.target.value) || 0 })}
+                    className="w-full text-xs p-2 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 font-mono text-center font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  Notes
+                </label>
+                <textarea
+                  rows={2}
+                  value={editingProduction.notes || ""}
+                  onChange={(e) => setEditingProduction({ ...editingProduction, notes: e.target.value })}
+                  className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 resize-none"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingProduction(null)}
+                  className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl cursor-pointer"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Confirmation Modal for Deletion */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4" id="custom-delete-modal">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <div className="flex items-center gap-3 text-rose-600">
+              <div className="w-10 h-10 bg-rose-50 rounded-xl flex items-center justify-center border border-rose-200">
+                <Trash2 className="w-5 h-5 text-rose-600" />
+              </div>
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Confirm Deletion</h4>
+                <p className="text-xs text-rose-600 font-medium">
+                  Record Removal
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs text-slate-700 space-y-2">
+              <p className="font-bold text-slate-900">Are you sure you want to permanently delete this operational record?</p>
+              <div className="border-t border-slate-200 pt-2 font-mono space-y-1">
+                <div>
+                  <span className="text-slate-500 uppercase text-[10px] font-bold">Date:</span>{" "}
+                  <span className="text-slate-900 font-bold">{deleteConfirm.date}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 uppercase text-[10px] font-bold">Record:</span>{" "}
+                  <span className="text-slate-900 font-semibold">{deleteConfirm.detail}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <button
+                onClick={() => setDeleteConfirm(null)}
+                className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  if (deleteConfirm.type === "production") {
+                    onDeleteProduction(deleteConfirm.id);
+                  } else {
+                    onDeletePurchase(deleteConfirm.id);
+                  }
+                  setDeleteConfirm(null);
+                }}
+                className="w-full py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-sm"
+              >
+                Confirm Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
