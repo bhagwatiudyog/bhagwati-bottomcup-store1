@@ -3,7 +3,7 @@ export interface PurchaseLog {
   date: string; // YYYY-MM-DD (For pending logs, this is the expected delivery date)
   quantity: number; // in Metric Tons (MT)
   supplier: string;
-  costPerTon?: number; // USD per MT (optional context)
+  costPerTon?: number; // INR (₹) per MT (optional context)
   notes?: string;
   status?: "delivered" | "pending"; // default: delivered
 }
@@ -14,6 +14,9 @@ export interface ProductionLog {
   line1: number; // in MT
   line2: number; // in MT
   line3: number; // in MT
+  rawConsumed?: number; // Optional actual raw material consumed in MT (defaults to 2.0x finished / 50% yield)
+  yieldPercent?: number; // Optional yield percentage (0-100, defaults to 50%)
+  productSpec?: string; // Optional cup size / sheet gauge spec
   notes?: string;
 }
 

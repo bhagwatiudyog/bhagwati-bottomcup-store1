@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { ListFilter, Calendar, Trash2, Truck, Activity, Edit2, CheckCircle, Clock, Search, X, Check, ArrowRight } from "lucide-react";
+import { ListFilter, Calendar, Trash2, Truck, Activity, Edit2, CheckCircle, Clock, Search, X, Check } from "lucide-react";
 import { PurchaseLog, ProductionLog } from "../types";
+import { getRawConsumedForRun, getEffectiveYieldPercent } from "../utils/production";
 
 interface LogsTableProps {
   purchases: PurchaseLog[];
@@ -84,6 +85,7 @@ export default function LogsTable({
       const s = searchTerm.toLowerCase();
       return (
         prod.date.includes(s) ||
+        (prod.productSpec && prod.productSpec.toLowerCase().includes(s)) ||
         (prod.notes && prod.notes.toLowerCase().includes(s)) ||
         prod.line1.toString().includes(s) ||
         prod.line2.toString().includes(s) ||
@@ -182,7 +184,7 @@ export default function LogsTable({
       </div>
 
       {/* Table Content */}
-      <div className="flex-1 overflow-y-auto max-h-[420px] bg-white">
+      <div className="flex-1 overflow-x-auto overflow-y-auto max-h-[460px] bg-white">
         {activeTab === "production" ? (
           sortedProduction.length === 0 ? (
             <div className="p-12 text-center text-xs text-slate-400 font-medium font-mono">
@@ -204,14 +206,23 @@ export default function LogsTable({
               <tbody className="divide-y divide-slate-100 font-mono">
                 {sortedProduction.map((log) => {
                   const dayTotal = log.line1 + log.line2 + log.line3;
-                  const rawConsumed = dayTotal * 2.0;
+                  const rawConsumed = getRawConsumedForRun(log);
+                  const effYield = getEffectiveYieldPercent(log);
+                  const hasCustomConsumption =
+                    (log.rawConsumed !== undefined && log.rawConsumed !== null && log.rawConsumed > 0) ||
+                    (log.yieldPercent !== undefined && log.yieldPercent !== null && Math.abs(log.yieldPercent - 50) > 0.05);
 
                   return (
                     <tr key={log.id} className="hover:bg-slate-50/80 transition-colors group">
                       <td className="py-2.5 px-4 font-mono font-medium text-slate-800">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <Calendar className="w-3.5 h-3.5 text-slate-400" />
                           <span>{log.date}</span>
+                          {log.productSpec && (
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {log.productSpec}
+                            </span>
+                          )}
                         </div>
                         {log.notes && (
                           <p className="text-[11px] text-slate-500 font-sans italic mt-0.5 max-w-xs truncate" title={log.notes}>
@@ -223,7 +234,14 @@ export default function LogsTable({
                       <td className="py-2.5 px-3 text-right text-slate-700 font-semibold">{log.line2.toFixed(2)}</td>
                       <td className="py-2.5 px-3 text-right text-slate-700 font-semibold">{log.line3.toFixed(2)}</td>
                       <td className="py-2.5 px-3 text-right font-bold text-slate-900">{dayTotal.toFixed(2)}</td>
-                      <td className="py-2.5 px-3 text-right font-bold text-amber-800">{rawConsumed.toFixed(2)}</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-amber-800">
+                        <div>{rawConsumed.toFixed(2)}</div>
+                        {hasCustomConsumption && (
+                          <span className="text-[10px] font-normal text-slate-500">
+                            ({effYield.toFixed(1)}% yield)
+                          </span>
+                        )}
+                      </td>
                       <td className="py-2.5 px-4 text-center">
                         {canEdit && (
                           <div className="flex items-center justify-center gap-1">
@@ -292,7 +310,12 @@ export default function LogsTable({
                         )}
                       </td>
                       <td className="py-2.5 px-3 font-sans text-slate-700 font-medium">
-                        {log.supplier || "Standard"}
+                        <div>{log.supplier || "Standard"}</div>
+                        {log.costPerTon !== undefined && log.costPerTon !== null && (
+                          <span className="text-[10px] font-mono text-slate-500">
+                            &#8377;{log.costPerTon.toLocaleString("en-IN")}/MT
+                          </span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3">
                         {isPending ? (
@@ -513,17 +536,38 @@ export default function LogsTable({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                  Supplier
-                </label>
-                <input
-                  type="text"
-                  value={editingPurchase.supplier}
-                  onChange={(e) => setEditingPurchase({ ...editingPurchase, supplier: e.target.value })}
-                  className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900"
-                  required
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                    Supplier
+                  </label>
+                  <input
+                    type="text"
+                    value={editingPurchase.supplier}
+                    onChange={(e) => setEditingPurchase({ ...editingPurchase, supplier: e.target.value })}
+                    className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                    Rate (&#8377; / MT)
+                  </label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    placeholder="INR/MT"
+                    value={editingPurchase.costPerTon ?? ""}
+                    onChange={(e) =>
+                      setEditingPurchase({
+                        ...editingPurchase,
+                        costPerTon: e.target.value ? parseFloat(e.target.value) : undefined,
+                      })
+                    }
+                    className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 font-mono"
+                  />
+                </div>
               </div>
 
               <div>
@@ -636,6 +680,61 @@ export default function LogsTable({
                     value={editingProduction.line3}
                     onChange={(e) => setEditingProduction({ ...editingProduction, line3: parseFloat(e.target.value) || 0 })}
                     className="w-full text-xs p-2 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 font-mono text-center font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                    Product / Size Spec
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 52mm / 0.25mm"
+                    value={editingProduction.productSpec || ""}
+                    onChange={(e) => setEditingProduction({ ...editingProduction, productSpec: e.target.value || undefined })}
+                    className="w-full text-xs p-2 border border-slate-300 rounded-xl bg-slate-50 text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                    Actual Raw Used (MT)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="Auto (2.0x)"
+                    value={editingProduction.rawConsumed ?? ""}
+                    onChange={(e) =>
+                      setEditingProduction({
+                        ...editingProduction,
+                        rawConsumed: e.target.value ? parseFloat(e.target.value) : undefined,
+                      })
+                    }
+                    className="w-full text-xs p-2 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                    Yield %
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="1"
+                    max="100"
+                    placeholder="50"
+                    value={editingProduction.yieldPercent ?? ""}
+                    onChange={(e) =>
+                      setEditingProduction({
+                        ...editingProduction,
+                        yieldPercent: e.target.value ? parseFloat(e.target.value) : undefined,
+                      })
+                    }
+                    disabled={Boolean(editingProduction.rawConsumed)}
+                    className="w-full text-xs p-2 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 font-mono disabled:opacity-50"
                   />
                 </div>
               </div>

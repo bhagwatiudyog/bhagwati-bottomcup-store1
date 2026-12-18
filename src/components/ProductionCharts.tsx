@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { TrendingUp, Calendar, BarChart3, Activity, Layers, ArrowUpRight } from "lucide-react";
+import { TrendingUp, Calendar, Activity } from "lucide-react";
 import { ProductionLog } from "../types";
+import { getFinishedOutput, getRawConsumedForRun, getScrapForRun } from "../utils/production";
 
 interface ProductionChartsProps {
   logs: ProductionLog[];
@@ -8,6 +9,7 @@ interface ProductionChartsProps {
 
 export default function ProductionCharts({ logs }: ProductionChartsProps) {
   const [activeTab, setActiveTab] = useState<"daily" | "rolling" | "production">("daily");
+  const [hoveredLogId, setHoveredLogId] = useState<string | null>(null);
 
   // If no logs exist at all, render clean empty state
   if (!logs || logs.length === 0) {
@@ -71,9 +73,9 @@ export default function ProductionCharts({ logs }: ProductionChartsProps) {
   };
 
   // 3. Scrap & Material Loss Stats
-  const totalFinishedAllTime = chronologicalLogs.reduce((sum, log) => sum + log.line1 + log.line2 + log.line3, 0);
-  const totalScrapAllTime = totalFinishedAllTime; // 1:1 Product:Scrap based on 50% Yield
-  const totalRawConsumedAllTime = totalFinishedAllTime * 2.0;
+  const totalFinishedAllTime = chronologicalLogs.reduce((sum, log) => sum + getFinishedOutput(log), 0);
+  const totalRawConsumedAllTime = chronologicalLogs.reduce((sum, log) => sum + getRawConsumedForRun(log), 0);
+  const totalScrapAllTime = chronologicalLogs.reduce((sum, log) => sum + getScrapForRun(log), 0);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 sm:p-6 flex flex-col h-full" id="analytics-engine-panel">
@@ -139,6 +141,38 @@ export default function ProductionCharts({ logs }: ProductionChartsProps) {
               </div>
             </div>
 
+            {/* Interactive Hover Telemetry Bar */}
+            {(() => {
+              const hovered = recentLogs.find((l) => l.id === hoveredLogId) || recentLogs[recentLogs.length - 1];
+              if (!hovered) return null;
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] font-mono">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-slate-900">{hovered.date}</span>
+                    {hovered.productSpec && (
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                        {hovered.productSpec}
+                      </span>
+                    )}
+                    <span className="text-slate-400">
+                      {hoveredLogId ? "(Inspecting)" : "(Latest Shift)"}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-indigo-700 font-semibold">Rajkumar: {hovered.line1.toFixed(2)}</span>
+                    <span className="text-emerald-700 font-semibold">Shatrughan: {hovered.line2.toFixed(2)}</span>
+                    <span className="text-amber-700 font-semibold">Shivkumar: {hovered.line3.toFixed(2)}</span>
+                    <span className="text-slate-900 font-bold">
+                      Total: {getFinishedOutput(hovered).toFixed(2)} MT
+                    </span>
+                    <span className="text-amber-800 font-bold">
+                      Raw: {getRawConsumedForRun(hovered).toFixed(2)} MT
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Custom SVG Stacked Bar Chart */}
             <div className="relative w-full bg-slate-50/60 rounded-xl p-3 border border-slate-200/60">
               <svg viewBox={`0 0 500 ${chartHeight + paddingBottom}`} className="w-full h-auto overflow-visible">
@@ -178,8 +212,13 @@ export default function ProductionCharts({ logs }: ProductionChartsProps) {
                   const y1 = y2 - h1;
 
                   return (
-                    <g key={log.id} className="group cursor-pointer">
-                      <title>{`Date: ${log.date}\nRajkumar: ${log.line1.toFixed(2)} MT\nShatrughan: ${log.line2.toFixed(2)} MT\nShivkumar: ${log.line3.toFixed(2)} MT\nTotal Finished: ${(log.line1 + log.line2 + log.line3).toFixed(2)} MT\nRaw Consumed: ${((log.line1 + log.line2 + log.line3) * 2).toFixed(2)} MT`}</title>
+                    <g
+                      key={log.id}
+                      className="group cursor-pointer"
+                      onMouseEnter={() => setHoveredLogId(log.id)}
+                      onMouseLeave={() => setHoveredLogId(null)}
+                    >
+                      <title>{`Date: ${log.date}${log.productSpec ? `\nSpec: ${log.productSpec}` : ""}\nRajkumar: ${log.line1.toFixed(2)} MT\nShatrughan: ${log.line2.toFixed(2)} MT\nShivkumar: ${log.line3.toFixed(2)} MT\nTotal Finished: ${getFinishedOutput(log).toFixed(2)} MT\nRaw Consumed: ${getRawConsumedForRun(log).toFixed(2)} MT`}</title>
 
                       {/* Line 3 Bar Section */}
                       {h3 > 0 && (
@@ -483,10 +522,10 @@ export default function ProductionCharts({ logs }: ProductionChartsProps) {
         </div>
         <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/60">
           <span className="text-slate-500 block text-[11px]">Total Raw Material Reel Consumed:</span>
-          <strong className="text-indigo-700 font-mono text-sm block mt-0.5">{totalRawConsumedAllTime.toFixed(2)} MT (2:1 Ratio)</strong>
+          <strong className="text-indigo-700 font-mono text-sm block mt-0.5">{totalRawConsumedAllTime.toFixed(2)} MT</strong>
         </div>
         <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/60">
-          <span className="text-slate-500 block text-[11px]">Industrial Scrap Generated (50% Yield):</span>
+          <span className="text-slate-500 block text-[11px]">Industrial Scrap Generated:</span>
           <strong className="text-amber-700 font-mono text-sm block mt-0.5">{totalScrapAllTime.toFixed(2)} MT Recycled</strong>
         </div>
       </div>

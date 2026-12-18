@@ -7,9 +7,24 @@
 }
 
 body {
-  background-color: #0F1115;
-  color: #E2E8F0;
+  background-color: #F8FAFC;
+  color: #0F172A;
   font-family: var(--font-sans);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.18s ease-out forwards;
 }
 
 /* Scrollbar styling */
@@ -18,37 +33,12 @@ body {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #15181E;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2D3139;
-  border-radius: 4px;
+  background: #CBD5E1;
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3F4450;
-}
-
-/* Printable A4 Daily Log Sheet Styles */
-@media print {
-  body {
-    background-color: #FFFFFF !important;
-    color: #000000 !important;
-  }
-  header, nav, #app-root-container > header, #app-root-container > div:first-of-type, footer {
-    display: none !important;
-  }
-  #store-room-root > div:first-child, #store-room-root > div:nth-child(2) {
-    display: none !important;
-  }
-  #spreadsheet-mode-panel, #search-records-panel, #shelves-manager-panel {
-    display: none !important;
-  }
-  #printable-a4-logsheet {
-    box-shadow: none !important;
-    border: none !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    padding: 0 !important;
-    margin: 0 !important;
-  }
+  background: #94A3B8;
 }

@@ -25,8 +25,8 @@ import {
   Boxes,
   RotateCcw,
 } from "lucide-react";
-import { onAuthStateChanged, signInWithPopup, signOut, User as FirebaseUser } from "firebase/auth";
-import { auth, googleAuthProvider } from "./lib/firebase.ts";
+import { onAuthStateChanged, getRedirectResult, signOut, User as FirebaseUser } from "firebase/auth";
+import { auth } from "./lib/firebase.ts";
 import { initialPurchaseLogs, initialProductionLogs } from "./data/sampleData";
 import { PurchaseLog, ProductionLog, DashboardMetrics } from "./types";
 import KPISection from "./components/KPISection";
@@ -34,6 +34,13 @@ import LogForms from "./components/LogForms";
 import ProductionCharts from "./components/ProductionCharts";
 import LogsTable from "./components/LogsTable";
 import StoreRoomManagement from "./components/StoreRoomManagement";
+import AuthModal from "./components/AuthModal";
+import {
+  getFinishedOutput,
+  getRawConsumedForRun,
+  getScrapForRun,
+  computeCalendar7DayBurnRate,
+} from "./utils/production";
 export default function App() {
   // Navigation state (Factory Operations vs Store Room Management)
   const [activeTab, setActiveTab] = useState<"operations" | "store-room">("operations");
@@ -101,6 +108,7 @@ export default function App() {
   // Custom Confirmation Modals (replaces window.confirm)
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState<{ id: number; email: string } | null>(null);
+  const [showAuthModal, setShowAuthModal] = useState(false);
 
   // Toast Auto-dismiss
   useEffect(() => {
@@ -114,8 +122,23 @@ export default function App() {
     setToast({ message, type });
   };
 
-  // Monitor auth state changes
+  // Monitor auth state changes and handle redirect sign-in results
   useEffect(() => {
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          showToast(`Signed in as ${result.user.email || result.user.displayName || "User"}!`, "success");
+        }
+      })
+      .catch((error: any) => {
+        console.error("Redirect sign-in error:", error);
+        if (error?.code === "auth/unauthorized-domain") {
+          setShowAuthModal(true);
+        } else if (error?.message) {
+          showToast(error.message, "error");
+        }
+      });
+
     const unsubscribe = onAuthStateChanged(auth, (usr) => {
       setUser(usr);
       setLoadingAuth(false);
@@ -218,13 +241,8 @@ export default function App() {
   }, [user]);
 
   // Auth Handlers
-  const handleGoogleSignIn = async () => {
-    try {
-      await signInWithPopup(auth, googleAuthProvider);
-    } catch (error: any) {
-      console.error("Sign in error:", error);
-      showToast("Failed to authenticate. Please ensure popups are enabled in your browser.", "error");
-    }
+  const handleGoogleSignIn = () => {
+    setShowAuthModal(true);
   };
 
   const handleSignOut = async () => {
@@ -379,26 +397,60 @@ export default function App() {
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (workspaceInfo?.canEdit === false) {
       showToast("Access Denied: View-only users cannot import backups.", "warning");
+      e.target.value = "";
       return;
     }
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
     const fileReader = new FileReader();
-    if (e.target.files && e.target.files[0]) {
-      fileReader.readAsText(e.target.files[0], "UTF-8");
-      fileReader.onload = async (event) => {
-        try {
-          const parsed = JSON.parse(event.target?.result as string);
-          if (parsed && Array.isArray(parsed.purchases) && Array.isArray(parsed.production)) {
-            setPurchases(parsed.purchases);
-            setProduction(parsed.production);
-            showToast("Backup loaded successfully into active screen view!", "success");
-          } else {
-            showToast("Invalid JSON file format. Expected purchases and production arrays.", "error");
-          }
-        } catch {
-          showToast("Error parsing backup JSON file. Ensure it is a valid export.", "error");
+    fileReader.readAsText(file, "UTF-8");
+    fileReader.onload = async (event) => {
+      try {
+        const parsed = JSON.parse(event.target?.result as string);
+        if (!parsed || !Array.isArray(parsed.purchases) || !Array.isArray(parsed.production)) {
+          showToast("Invalid JSON file format. Expected purchases and production arrays.", "error");
+          return;
         }
-      };
-    }
+
+        if (user) {
+          try {
+            const token = await user.getIdToken();
+            const res = await fetch("/api/import", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                purchases: parsed.purchases,
+                production: parsed.production,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              throw new Error(data.error || "Failed to persist imported backup to Cloud SQL");
+            }
+            setPurchases(data.purchases || []);
+            setProduction(data.production || []);
+            showToast("Backup imported and saved to Cloud SQL!", "success");
+          } catch (apiErr: any) {
+            console.error("JSON import API error:", apiErr);
+            showToast(apiErr.message || "Failed to save imported JSON to database.", "error");
+          }
+        } else {
+          setPurchases(parsed.purchases);
+          setProduction(parsed.production);
+          localStorage.setItem("bu_ops_benchmark_restored_291026_v4", "true");
+          localStorage.setItem("bu_ops_purchases_v1", JSON.stringify(parsed.purchases));
+          localStorage.setItem("bu_ops_production_v1", JSON.stringify(parsed.production));
+          showToast("Backup loaded into local browser storage!", "success");
+        }
+      } catch {
+        showToast("Error parsing backup JSON file. Ensure it is a valid export.", "error");
+      }
+    };
   };
 
   // Clock state for header telemetry
@@ -711,6 +763,13 @@ export default function App() {
             </div>
           </div>
         </div>
+
+        <AuthModal
+          isOpen={showAuthModal}
+          onClose={() => setShowAuthModal(false)}
+          onSuccess={(msg) => showToast(msg, "success")}
+          onCopyUrl={handleCopyShareLink}
+        />
       </div>
     );
   }
@@ -738,31 +797,18 @@ export default function App() {
     .reduce((sum, p) => sum + p.quantity, 0);
 
   // 2. Total Finished Product and Raw Material Consumed (MT)
-  // Conversion: 1 MT finished product requires exactly 2 MT raw material.
-  const totalProduction = production.reduce((sum, log) => sum + log.line1 + log.line2 + log.line3, 0);
-  const totalRawConsumed = totalProduction * 2.0;
+  // Uses actual per-run rawConsumed / yieldPercent when provided, defaulting to 2.0x (50% yield).
+  const totalProduction = production.reduce((sum, log) => sum + getFinishedOutput(log), 0);
+  const totalRawConsumed = production.reduce((sum, log) => sum + getRawConsumedForRun(log), 0);
 
   // 3. Current physical stock remaining (MT)
   const currentStock = Math.max(0, totalPurchasedDelivered - totalRawConsumed);
 
-  // 4. Industrial Scrap generated (MT) - 50% Yield constraint = 1:1 ratio with finished output
-  const totalScrap = totalProduction;
+  // 4. Industrial Scrap generated (MT)
+  const totalScrap = production.reduce((sum, log) => sum + getScrapForRun(log), 0);
 
-  // 5. Daily Burn Rate based on 7-day rolling window of latest manufacturing runs
-  const chronologicalProduction = [...production].sort(
-    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-  );
-  const latest7Runs = chronologicalProduction.slice(-7);
-
-  let avgDailyConsumption = 0;
-  if (latest7Runs.length > 0) {
-    const sumFinished7Days = latest7Runs.reduce(
-      (sum, item) => sum + item.line1 + item.line2 + item.line3,
-      0
-    );
-    const avgDailyFinished = sumFinished7Days / latest7Runs.length;
-    avgDailyConsumption = avgDailyFinished * 2.0; // 2 MT raw material per 1 MT finished
-  }
+  // 5. Daily Burn Rate based on actual 7-calendar-day window ending on latest production date
+  const { avgDailyConsumption } = computeCalendar7DayBurnRate(production);
 
   // 6. Days of Stock remaining
   const daysOfStockRemaining = avgDailyConsumption > 0 ? currentStock / avgDailyConsumption : 0;
@@ -949,6 +995,10 @@ export default function App() {
             {/* User Profile Info */}
             {user ? (
               <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-2 sm:px-2.5 py-1 rounded-lg shadow-2xs">
+                <span className="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[9px] font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  Cloud SQL
+                </span>
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
@@ -976,9 +1026,13 @@ export default function App() {
               </div>
             ) : (
               <div className="flex items-center gap-1.5">
-                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-300 bg-amber-50 text-amber-800 font-mono text-[9px] font-bold">
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-300 bg-amber-50 text-amber-800 font-mono text-[9px] font-bold"
+                  title="Data is stored only in this browser until you sign in"
+                >
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                  Floor Supervisor
+                  <span className="hidden sm:inline">Floor Supervisor (Local Only)</span>
+                  <span className="sm:hidden">Local Only</span>
                 </span>
                 <button
                   onClick={handleGoogleSignIn}
@@ -1039,10 +1093,45 @@ export default function App() {
 
       {/* Main Grid Workspace */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1 w-full">
+        {/* Local-Only vs Cloud SQL Mode Status Banner */}
+        {!user && (
+          <div className="bg-amber-50/90 border border-amber-300 rounded-xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-2xs">
+            <div className="flex items-start sm:items-center gap-2 text-amber-950">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+              <span>
+                <strong className="font-bold">Local-Only Floor Supervisor Mode:</strong>{" "}
+                Data is saved only in this browser and is <strong>not synced across devices or team members</strong>.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              className="self-start sm:self-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] rounded-lg transition-all cursor-pointer shadow-2xs"
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>Sign In with Google for Cloud SQL Sync</span>
+            </button>
+          </div>
+        )}
+
+        {syncError && user && (
+          <div className="bg-rose-50 border border-rose-300 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-rose-900">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{syncError}</span>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'store-room' && (
           <div className="w-full">
             {/* Bhagwati Udyog Store Room Component */}
-            <StoreRoomManagement />
+            <StoreRoomManagement
+              user={user}
+              canEdit={workspaceInfo?.canEdit !== false}
+              isCollaborative={workspaceInfo?.isCollaborative}
+              ownerEmail={workspaceInfo?.ownerEmail}
+            />
           </div>
         )}
 
@@ -1139,23 +1228,27 @@ export default function App() {
               <ProductionCharts logs={production} />
             </div>
 
-            {/* Operational Audit Trails & Historical Logs */}
-            <LogsTable
-              purchases={purchases}
-              production={production}
-              onDeletePurchase={handleDeletePurchase}
-              onDeleteProduction={handleDeleteProduction}
-              onUpdatePurchase={handleUpdatePurchase}
-              onUpdateProduction={handleUpdateProduction}
-              canEdit={workspaceInfo?.canEdit !== false}
-            />
-
-            {/* Data Ingestion Terminal */}
-            <LogForms
-              onAddPurchase={handleAddPurchase}
-              onAddProduction={handleAddProduction}
-              canEdit={workspaceInfo?.canEdit !== false}
-            />
+            {/* Operational Audit Trails & Data Ingestion Terminal (Side-by-Side on Desktop) */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+              <div className="xl:col-span-5">
+                <LogForms
+                  onAddPurchase={handleAddPurchase}
+                  onAddProduction={handleAddProduction}
+                  canEdit={workspaceInfo?.canEdit !== false}
+                />
+              </div>
+              <div className="xl:col-span-7">
+                <LogsTable
+                  purchases={purchases}
+                  production={production}
+                  onDeletePurchase={handleDeletePurchase}
+                  onDeleteProduction={handleDeleteProduction}
+                  onUpdatePurchase={handleUpdatePurchase}
+                  onUpdateProduction={handleUpdateProduction}
+                  canEdit={workspaceInfo?.canEdit !== false}
+                />
+              </div>
+            </div>
 
             {/* Workspace Collaboration & Access Control Panel */}
             <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-sm relative overflow-hidden" id="workspace-collaboration-panel">
@@ -1423,6 +1516,14 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Auth Sign-In Modal (Google Popup/Redirect + Email/Password) */}
+      <AuthModal
+        isOpen={showAuthModal}
+        onClose={() => setShowAuthModal(false)}
+        onSuccess={(msg) => showToast(msg, "success")}
+        onCopyUrl={handleCopyShareLink}
+      />
 
       {/* Footer System Credits */}
       <footer className="mt-8 flex flex-col sm:flex-row justify-between items-center max-w-7xl mx-auto px-6 w-full text-[10px] font-bold text-slate-600 uppercase tracking-widest gap-2">

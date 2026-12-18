@@ -1,6 +1,7 @@
 import { useState, FormEvent, useEffect } from "react";
 import { PlusCircle, ShoppingBag, Factory, AlertCircle, Info, CheckCircle2 } from "lucide-react";
 import { PurchaseLog, ProductionLog } from "../types";
+import { getRawConsumedForRun, getScrapForRun, getEffectiveYieldPercent } from "../utils/production";
 
 interface LogFormsProps {
   onAddPurchase: (purchase: Omit<PurchaseLog, "id">) => void;
@@ -26,6 +27,9 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
   const [line1Qty, setLine1Qty] = useState("");
   const [line2Qty, setLine2Qty] = useState("");
   const [line3Qty, setLine3Qty] = useState("");
+  const [productSpec, setProductSpec] = useState("");
+  const [rawConsumedInput, setRawConsumedInput] = useState("");
+  const [yieldPercentInput, setYieldPercentInput] = useState("");
   const [prodNotes, setProdNotes] = useState("");
   const [prodError, setProdError] = useState("");
   const [prodSuccess, setProdSuccess] = useState("");
@@ -90,6 +94,8 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
     const l1 = parseFloat(line1Qty) || 0;
     const l2 = parseFloat(line2Qty) || 0;
     const l3 = parseFloat(line3Qty) || 0;
+    const rawNum = rawConsumedInput.trim() ? parseFloat(rawConsumedInput) : undefined;
+    const yieldNum = yieldPercentInput.trim() ? parseFloat(yieldPercentInput) : undefined;
 
     if (!prodDate) {
       setProdError("Please select a production date.");
@@ -103,12 +109,23 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
       setProdError("At least one production line must have an output greater than 0 MT.");
       return;
     }
+    if (rawNum !== undefined && (isNaN(rawNum) || rawNum <= 0)) {
+      setProdError("Actual Raw Consumed must be a positive number (MT).");
+      return;
+    }
+    if (yieldNum !== undefined && (isNaN(yieldNum) || yieldNum <= 0 || yieldNum > 100)) {
+      setProdError("Yield % must be between 1 and 100.");
+      return;
+    }
 
     onAddProduction({
       date: prodDate,
       line1: l1,
       line2: l2,
       line3: l3,
+      rawConsumed: rawNum,
+      yieldPercent: yieldNum,
+      productSpec: productSpec.trim() || undefined,
       notes: prodNotes.trim() || undefined,
     });
 
@@ -117,14 +134,25 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
     setLine1Qty("");
     setLine2Qty("");
     setLine3Qty("");
+    setProductSpec("");
+    setRawConsumedInput("");
+    setYieldPercentInput("");
     setProdNotes("");
     setProdSuccess(`Logged production run: ${totalFinished.toFixed(2)} MT of finished Bottom Cups.`);
   };
 
   // Live conversions for production form preview
-  const previewLineSum = (parseFloat(line1Qty) || 0) + (parseFloat(line2Qty) || 0) + (parseFloat(line3Qty) || 0);
-  const previewRawConsumption = previewLineSum * 2;
-  const previewScrapYield = previewLineSum;
+  const previewLog = {
+    line1: parseFloat(line1Qty) || 0,
+    line2: parseFloat(line2Qty) || 0,
+    line3: parseFloat(line3Qty) || 0,
+    rawConsumed: rawConsumedInput.trim() ? parseFloat(rawConsumedInput) : undefined,
+    yieldPercent: yieldPercentInput.trim() ? parseFloat(yieldPercentInput) : undefined,
+  };
+  const previewLineSum = previewLog.line1 + previewLog.line2 + previewLog.line3;
+  const previewRawConsumption = getRawConsumedForRun(previewLog);
+  const previewScrapYield = getScrapForRun(previewLog);
+  const previewEffectiveYield = getEffectiveYieldPercent(previewLog);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden h-full flex flex-col" id="data-ingestion-module">
@@ -276,6 +304,30 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                   </div>
                 </div>
 
+                {/* Cost Per Ton (INR) */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                    Rate / Cost Per Ton (&#8377; / MT) <span className="text-slate-400 font-normal lowercase">(optional)</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-500 pointer-events-none">
+                      &#8377;
+                    </span>
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      placeholder="e.g. 68500"
+                      value={costPerTon}
+                      onChange={(e) => setCostPerTon(e.target.value)}
+                      className="w-full text-xs p-2.5 pl-7 pr-14 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 font-mono"
+                    />
+                    <span className="absolute right-3 top-2.5 text-[10px] text-slate-500 font-bold pointer-events-none">
+                      INR/MT
+                    </span>
+                  </div>
+                </div>
+
                 {/* Notes */}
                 <div>
                   <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
@@ -383,6 +435,52 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                   </div>
                 </div>
 
+                {/* Optional Spec, Actual Raw Consumed, and Yield % */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                      Product / Size Spec
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 52mm / 0.25mm"
+                      value={productSpec}
+                      onChange={(e) => setProductSpec(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                      Actual Raw Used (MT)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder={`Auto (${(previewLineSum * 2).toFixed(2)})`}
+                      value={rawConsumedInput}
+                      onChange={(e) => setRawConsumedInput(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                      Yield % <span className="text-slate-400 font-normal">(def. 50%)</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="1"
+                      max="100"
+                      placeholder="50"
+                      value={yieldPercentInput}
+                      onChange={(e) => setYieldPercentInput(e.target.value)}
+                      disabled={Boolean(rawConsumedInput.trim())}
+                      className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 font-mono disabled:opacity-50"
+                    />
+                  </div>
+                </div>
+
                 {/* Notes */}
                 <div>
                   <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
@@ -401,7 +499,7 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col gap-2">
                   <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
                     <Info className="w-3.5 h-3.5 text-indigo-600" />
-                    Live Material Conversion Preview (1:2 Ratio)
+                    Live Material Conversion Preview ({previewEffectiveYield.toFixed(1)}% Yield)
                   </span>
                   <div className="grid grid-cols-3 gap-2 text-center mt-1">
                     <div className="bg-white p-2 rounded-lg border border-slate-200 shadow-2xs">
@@ -411,7 +509,7 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                       </span>
                     </div>
                     <div className="bg-white p-2 rounded-lg border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] font-bold text-slate-500 block uppercase">Est. Consumed</span>
+                      <span className="text-[10px] font-bold text-slate-500 block uppercase">Raw Consumed</span>
                       <span className="text-xs font-bold text-amber-700 font-mono mt-0.5 block">
                         -{previewRawConsumption.toFixed(2)} MT
                       </span>
@@ -424,7 +522,7 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
                     </div>
                   </div>
                   <p className="text-[10px] text-slate-500 leading-normal text-center">
-                    Each 1 MT of finished Bottom Cups generates equal industrial scrap and consumes 2 MT raw steel reel.
+                    Defaults to 50% yield (2.0&times; raw steel reel) when actual raw or yield % is left blank.
                   </p>
                 </div>
               </div>

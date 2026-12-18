@@ -1,6 +1,1 @@
-{
-  "name": "Bottom Cup Dashboard",
-  "description": "Production efficiency, raw material lifecycles, and predictive stockout forecasting for Bottom Cup manufacturing.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
+{"name":"Bottom Cup Dashboard","description":"Production efficiency, raw material lifecycles, and predictive stockout forecasting for Bottom Cup manufacturing.","requestFramePermissions":[],"majorCapabilities":["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]}
