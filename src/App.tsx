@@ -23,7 +23,6 @@ import {
   Copy,
   ExternalLink,
   Boxes,
-  RotateCcw,
 } from "lucide-react";
 import { onAuthStateChanged, getRedirectResult, signOut, User as FirebaseUser } from "firebase/auth";
 import { auth } from "./lib/firebase.ts";
@@ -632,50 +631,6 @@ export default function App() {
     }
   };
 
-  const [restoringData, setRestoringData] = useState(false);
-
-  const handleRestoreBenchmarkData = async () => {
-    setRestoringData(true);
-    try {
-      setPurchases(initialPurchaseLogs);
-      setProduction(initialProductionLogs);
-      localStorage.setItem("bu_ops_benchmark_restored_291026_v4", "true");
-      localStorage.setItem("bu_ops_purchases_v1", JSON.stringify(initialPurchaseLogs));
-      localStorage.setItem("bu_ops_production_v1", JSON.stringify(initialProductionLogs));
-
-      if (user) {
-        try {
-          const token = await user.getIdToken();
-          const res = await fetch("/api/restore-data", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.purchases) setPurchases(data.purchases);
-            if (data.production) setProduction(data.production);
-          }
-        } catch (backendErr) {
-          console.error("Backend restore sync failed:", backendErr);
-        }
-      } else {
-        try {
-          await fetch("/api/restore-data", { method: "POST" });
-        } catch {}
-      }
-
-      showToast("Data restored! 6 raw material deliveries & 14 production runs as of 29-10-26 successfully loaded.", "success");
-    } catch (e: any) {
-      console.error("Restore failed:", e);
-      showToast("Failed to restore data.", "error");
-    } finally {
-      setRestoringData(false);
-    }
-  };
-
   // Auto-persist operational logs to local storage when in supervisor session
   useEffect(() => {
     if (!user && supervisorSession) {
@@ -1190,28 +1145,6 @@ export default function App() {
                   <span>View Historical Audit Logs</span>
                 </button>
               </div>
-            </div>
-
-            {/* 29-10-26 Data Status Benchmark Notification */}
-            <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xs">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200"></span>
-                <span className="font-bold text-emerald-950">
-                  Pre-Reset Benchmark Active (As of 29-10-26):
-                </span>
-                <span className="text-emerald-800 font-medium">
-                  {purchases.length} Purchase Consignments &bull; {production.length} Daily Shift Production Logs Loaded
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleRestoreBenchmarkData}
-                disabled={restoringData}
-                className="font-mono text-[11px] font-bold text-emerald-800 hover:text-emerald-950 underline cursor-pointer flex items-center gap-1"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Re-Apply 29-10-26 Benchmark</span>
-              </button>
             </div>
 
             {/* KPI Alerts & Bento inventory cards */}
