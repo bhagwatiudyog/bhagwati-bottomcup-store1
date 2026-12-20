@@ -77,12 +77,12 @@ export default function KPISection({ metrics, onNavigateToAudit }: KPISectionPro
         </div>
       )}
 
-      {/* Unified Single Plant Overview Card */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
-        {/* Card Top Bar */}
-        <div className="px-4 sm:px-6 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/40">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-100 flex items-center justify-center shrink-0">
+      {/* Unified Plant Operations Summary Section with Horizontal Mini-Cards */}
+      <div className="bg-white border border-slate-200/80 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-3.5 sm:p-4 space-y-3">
+        {/* Compact Section Top Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-100 flex items-center justify-center shrink-0">
               <Package className="w-3.5 h-3.5" />
             </div>
             <span className="text-xs sm:text-sm font-bold text-slate-900">
@@ -101,7 +101,7 @@ export default function KPISection({ metrics, onNavigateToAudit }: KPISectionPro
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setShowFormulaModal(true)}
@@ -124,197 +124,190 @@ export default function KPISection({ metrics, onNavigateToAudit }: KPISectionPro
           </div>
         </div>
 
-        {/* 3-Section Unified Grid Inside One Card */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
-          {/* Section 1: Raw Material Stock */}
-          <div className="p-4 sm:p-5 flex flex-col justify-between gap-3">
+        {/* Single Horizontal Row of 5 Compact Mini-Cards */}
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          {/* Mini-Card 1: Raw Material Stock */}
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-3 flex flex-col justify-between gap-2">
             <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <Package className="w-3.5 h-3.5 text-indigo-600" />
-                  Raw Material Stock
+              <div className="flex items-center justify-between gap-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                <span className="flex items-center gap-1">
+                  <Package className="w-3 h-3 text-indigo-600 shrink-0" />
+                  Raw Stock
                 </span>
-                {totalPendingQuantity > 0 && (
-                  <span className="text-[10px] font-mono font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full ring-1 ring-inset ring-amber-200">
-                    +{totalPendingQuantity.toFixed(2)} MT incoming
-                  </span>
-                )}
+                <span className="font-mono text-indigo-600 normal-case">
+                  5d: {safetyBufferStock.toFixed(1)}t
+                </span>
               </div>
-
-              <div className="mt-2.5 flex items-baseline gap-1.5">
-                <p className="text-2xl sm:text-[30px] font-mono font-bold text-slate-950 tracking-tight tabular-nums leading-none">
+              <div className="mt-1.5 flex items-baseline gap-1">
+                <span className="text-xl font-mono font-bold text-slate-950 tabular-nums leading-none">
                   {currentStock.toFixed(2)}
-                </p>
-                <span className="text-xs font-semibold text-slate-400 font-mono">MT</span>
+                </span>
+                <span className="text-[11px] font-mono font-semibold text-slate-400">MT</span>
               </div>
-
-              <div className="mt-3">
-                <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      isReorderRequired
-                        ? "bg-rose-500"
-                        : currentStock > safetyBufferStock * 1.5
-                        ? "bg-emerald-500"
-                        : "bg-indigo-600"
-                    }`}
-                    style={{
-                      width: `${Math.min(100, Math.max(5, (currentStock / (safetyBufferStock * 2 || 1)) * 100))}%`,
-                    }}
-                  />
-                </div>
-                <div className="flex justify-between items-center text-[10px] font-mono text-slate-400 mt-1">
-                  <span>0 MT</span>
-                  <span className="text-indigo-600 font-semibold">5d Target: {safetyBufferStock.toFixed(1)} MT</span>
-                  <span>{(safetyBufferStock * 2).toFixed(1)} MT+</span>
-                </div>
+              <div className="mt-2 h-1.5 w-full bg-slate-200/70 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    isReorderRequired
+                      ? "bg-rose-500"
+                      : currentStock > safetyBufferStock * 1.5
+                      ? "bg-emerald-500"
+                      : "bg-indigo-600"
+                  }`}
+                  style={{
+                    width: `${Math.min(100, Math.max(5, (currentStock / (safetyBufferStock * 2 || 1)) * 100))}%`,
+                  }}
+                />
               </div>
             </div>
-
-            <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-              <span>
-                Delivered: <strong className="text-slate-800 font-mono">{totalPurchasedDelivered.toFixed(1)} MT</strong>
-              </span>
-              <span>
-                Consumed: <strong className="text-slate-800 font-mono">{totalRawConsumed.toFixed(1)} MT</strong>
-              </span>
+            <div className="text-[10px] font-mono text-slate-500 flex items-center justify-between">
+              <span>In {totalPurchasedDelivered.toFixed(1)}t</span>
+              <span>Out {totalRawConsumed.toFixed(1)}t</span>
             </div>
           </div>
 
-          {/* Section 2: Stock Runway & Next Consignment */}
-          <div className="p-4 sm:p-5 flex flex-col justify-between gap-3">
+          {/* Mini-Card 2: Stock Runway */}
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-3 flex flex-col justify-between gap-2">
             <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <CalendarDays className="w-3.5 h-3.5 text-amber-600" />
-                  Stock Runway
+              <div className="flex items-center justify-between gap-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                <span className="flex items-center gap-1">
+                  <CalendarDays className="w-3 h-3 text-amber-600 shrink-0" />
+                  Runway
                 </span>
-                <span className="text-[11px] text-slate-500 font-mono">
-                  Burn: <strong className="text-slate-800">{avgDailyConsumption.toFixed(2)} MT/d</strong>
-                </span>
+                <span className="font-mono text-slate-500 normal-case">7d avg</span>
               </div>
-
-              <div className="mt-2.5 flex items-baseline gap-1.5">
-                <p className="text-2xl sm:text-[30px] font-mono font-bold text-slate-950 tracking-tight tabular-nums leading-none">
+              <div className="mt-1.5 flex items-baseline gap-1">
+                <span className="text-xl font-mono font-bold text-slate-950 tabular-nums leading-none">
                   {avgDailyConsumption > 0 ? daysOfStockRemaining.toFixed(1) : "N/A"}
-                </p>
-                <span className="text-xs font-semibold text-slate-400 font-mono">Days (7d calendar avg)</span>
+                </span>
+                <span className="text-[11px] font-mono font-semibold text-slate-400">Days</span>
               </div>
             </div>
+            <div className="text-[10px] text-slate-600 flex items-center justify-between">
+              <span>Burn Rate</span>
+              <strong className="font-mono text-slate-900">{avgDailyConsumption.toFixed(2)} MT/d</strong>
+            </div>
+          </div>
 
-            <div className="pt-2 border-t border-slate-100">
-              <div className="text-[11px] font-semibold text-slate-500 mb-1.5">
-                Next Scheduled Consignment
+          {/* Mini-Card 3: Next Consignment */}
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-3 flex flex-col justify-between gap-2">
+            <div>
+              <div className="flex items-center justify-between gap-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                <span className="flex items-center gap-1">
+                  <Clock className="w-3 h-3 text-indigo-600 shrink-0" />
+                  Incoming
+                </span>
+                {totalPendingQuantity > 0 && (
+                  <span className="font-mono text-amber-700 font-bold normal-case">
+                    +{totalPendingQuantity.toFixed(1)}t
+                  </span>
+                )}
               </div>
               {hasPendingConsignment && nextConsignmentDate ? (
-                <div className="bg-slate-50/80 px-3 py-2 rounded-xl border border-slate-200/70 space-y-1 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-semibold text-slate-900">
-                      {nextConsignmentDate}
+                <div className="mt-1.5 flex items-center justify-between gap-1">
+                  <span className="text-sm font-mono font-bold text-slate-950 tabular-nums">
+                    {nextConsignmentDate}
+                  </span>
+                  {isConsignmentOverdue ? (
+                    <span className="font-mono font-semibold text-[10px] bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded-full ring-1 ring-inset ring-rose-200 shrink-0">
+                      -{overdueDays}d
                     </span>
-                    {isConsignmentOverdue ? (
-                      <span className="font-mono font-semibold text-[10px] bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full ring-1 ring-inset ring-rose-200 inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        Overdue {overdueDays}d
-                      </span>
-                    ) : (
-                      <span className="font-mono font-semibold text-[10px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full ring-1 ring-inset ring-indigo-200">
-                        {daysUntilNextConsignment === 0 ? "Today" : `in ${daysUntilNextConsignment}d`}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Coverage</span>
-                    {isConsignmentOverdue ? (
-                      <span className="font-mono font-semibold text-amber-700">
-                        Lasts {daysOfStockRemaining.toFixed(1)}d
-                      </span>
-                    ) : stockGapBeforeConsignment !== undefined ? (
-                      stockGapBeforeConsignment >= 0 ? (
-                        <span className="font-mono font-semibold text-emerald-700 inline-flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                          +{stockGapBeforeConsignment.toFixed(1)}d buffer
-                        </span>
-                      ) : (
-                        <span className="font-mono font-semibold text-rose-700 inline-flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3 text-rose-600" />
-                          -{Math.abs(stockGapBeforeConsignment).toFixed(1)}d deficit
-                        </span>
-                      )
-                    ) : (
-                      <span className="text-slate-400 font-mono">&mdash;</span>
-                    )}
-                  </div>
+                  ) : (
+                    <span className="font-mono font-semibold text-[10px] bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded-full ring-1 ring-inset ring-indigo-200 shrink-0">
+                      {daysUntilNextConsignment === 0 ? "Today" : `in ${daysUntilNextConsignment}d`}
+                    </span>
+                  )}
                 </div>
               ) : (
-                <div className="bg-slate-50 p-2 rounded-xl text-xs text-slate-500 border border-slate-200/60 text-center">
-                  No pending consignments scheduled.
+                <div className="mt-2 text-[11px] font-medium text-slate-400">
+                  No pending orders
                 </div>
+              )}
+            </div>
+            <div className="text-[10px] flex items-center justify-between">
+              <span className="text-slate-500">Coverage</span>
+              {hasPendingConsignment && nextConsignmentDate ? (
+                isConsignmentOverdue ? (
+                  <span className="font-mono font-semibold text-amber-700">
+                    Lasts {daysOfStockRemaining.toFixed(1)}d
+                  </span>
+                ) : stockGapBeforeConsignment !== undefined ? (
+                  stockGapBeforeConsignment >= 0 ? (
+                    <span className="font-mono font-semibold text-emerald-700 inline-flex items-center gap-0.5">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                      +{stockGapBeforeConsignment.toFixed(1)}d
+                    </span>
+                  ) : (
+                    <span className="font-mono font-semibold text-rose-700 inline-flex items-center gap-0.5">
+                      <AlertTriangle className="w-3 h-3 text-rose-600" />
+                      -{Math.abs(stockGapBeforeConsignment).toFixed(1)}d
+                    </span>
+                  )
+                ) : (
+                  <span className="text-slate-400 font-mono">&mdash;</span>
+                )
+              ) : (
+                <span className="text-slate-400 font-mono">&mdash;</span>
               )}
             </div>
           </div>
 
-          {/* Section 3: Plant Output, Yield & Group Share */}
-          <div className="p-4 sm:p-5 flex flex-col justify-between gap-3">
+          {/* Mini-Card 4: Output & Yield */}
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-3 flex flex-col justify-between gap-2">
             <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-                  Output &amp; Yield
+              <div className="flex items-center justify-between gap-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                <span className="flex items-center gap-1">
+                  <TrendingUp className="w-3 h-3 text-emerald-600 shrink-0" />
+                  Output
                 </span>
-                <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 rounded-full text-[10px] font-mono font-semibold">
+                <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 rounded-full text-[9px] font-mono font-semibold normal-case">
                   {overallYieldPercent.toFixed(1)}% Yield
                 </span>
               </div>
-
-              <div className="mt-2.5 flex items-baseline justify-between gap-2">
-                <div className="flex items-baseline gap-1.5">
-                  <p className="text-2xl sm:text-[30px] font-mono font-bold text-slate-950 tracking-tight tabular-nums leading-none">
-                    {totalProduction.toFixed(2)}
-                  </p>
-                  <span className="text-xs font-semibold text-slate-400 font-mono">MT</span>
-                </div>
-                <span className="text-[11px] text-slate-500">
-                  Scrap: <strong className="font-mono text-amber-700">{totalScrap.toFixed(2)} MT</strong>
+              <div className="mt-1.5 flex items-baseline gap-1">
+                <span className="text-xl font-mono font-bold text-slate-950 tabular-nums leading-none">
+                  {totalProduction.toFixed(2)}
                 </span>
-              </div>
-
-              <div className="mt-3 space-y-1.5">
-                {[
-                  { label: "Rajkumar", total: lineMetrics.line1Total, color: "bg-indigo-600", dot: "bg-indigo-600" },
-                  { label: "Shatrughan", total: lineMetrics.line2Total, color: "bg-emerald-600", dot: "bg-emerald-600" },
-                  { label: "Shivkumar", total: lineMetrics.line3Total, color: "bg-amber-500", dot: "bg-amber-500" },
-                ].map((grp) => {
-                  const share = totalProduction > 0 ? (grp.total / totalProduction) * 100 : 0;
-                  return (
-                    <div key={grp.label} className="flex items-center gap-2 text-[11px]">
-                      <span className="font-medium text-slate-700 flex items-center gap-1.5 w-24 shrink-0">
-                        <span className={`w-1.5 h-1.5 rounded-full ${grp.dot}`} />
-                        {grp.label}
-                      </span>
-                      <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${grp.color} transition-all duration-500`}
-                          style={{ width: `${Math.min(100, Math.max(2, share))}%` }}
-                        />
-                      </div>
-                      <span className="font-mono text-slate-600 font-semibold text-[10px] w-20 text-right shrink-0">
-                        {grp.total.toFixed(2)} ({share.toFixed(0)}%)
-                      </span>
-                    </div>
-                  );
-                })}
+                <span className="text-[11px] font-mono font-semibold text-slate-400">MT</span>
               </div>
             </div>
+            <div className="text-[10px] text-slate-500 flex items-center justify-between font-mono">
+              <span>Scrap <strong className="text-amber-700">{totalScrap.toFixed(1)}t</strong></span>
+              <span>{(totalProduction > 0 ? lineMetrics.line1Avg + lineMetrics.line2Avg + lineMetrics.line3Avg : 0).toFixed(2)}/run</span>
+            </div>
+          </div>
 
-            <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+          {/* Mini-Card 5: Press Groups */}
+          <div className="col-span-2 md:col-span-2 lg:col-span-1 rounded-xl border border-slate-200/80 bg-slate-50/55 p-3 flex flex-col justify-between gap-1.5">
+            <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
               <span className="flex items-center gap-1">
-                <Layers className="w-3.5 h-3.5 text-slate-400" />
-                3 Press Groups
+                <Layers className="w-3 h-3 text-slate-500 shrink-0" />
+                Press Groups
               </span>
-              <span className="font-mono font-semibold text-slate-800">
-                Avg {(totalProduction > 0 ? lineMetrics.line1Avg + lineMetrics.line2Avg + lineMetrics.line3Avg : 0).toFixed(2)} MT/run
-              </span>
+              <span className="font-mono normal-case text-slate-400">Share</span>
+            </div>
+            <div className="space-y-1">
+              {[
+                { label: "Rajkumar", total: lineMetrics.line1Total, color: "bg-indigo-600", dot: "bg-indigo-600" },
+                { label: "Shatrughan", total: lineMetrics.line2Total, color: "bg-emerald-600", dot: "bg-emerald-600" },
+                { label: "Shivkumar", total: lineMetrics.line3Total, color: "bg-amber-500", dot: "bg-amber-500" },
+              ].map((grp) => {
+                const share = totalProduction > 0 ? (grp.total / totalProduction) * 100 : 0;
+                return (
+                  <div key={grp.label} className="flex items-center gap-1.5 text-[10px]">
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${grp.dot}`} />
+                    <span className="font-medium text-slate-700 w-16 truncate">{grp.label}</span>
+                    <div className="flex-1 h-1.5 bg-slate-200/70 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${grp.color}`}
+                        style={{ width: `${Math.min(100, Math.max(3, share))}%` }}
+                      />
+                    </div>
+                    <span className="font-mono text-slate-700 font-semibold w-10 text-right shrink-0">
+                      {grp.total.toFixed(1)}t
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

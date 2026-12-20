@@ -44,7 +44,7 @@ export default function ProcurementSummary({
 }: ProcurementSummaryProps) {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [includePending, setIncludePending] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"delivered" | "pending" | "all">("delivered");
   const [activePreset, setActivePreset] = useState<"all" | "month" | "30d" | "90d" | "fy" | "custom">("all");
 
   const todayStr = useMemo(() => formatLocalISO(new Date()), []);
@@ -102,10 +102,9 @@ export default function ProcurementSummary({
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
   }, [purchases]);
 
-  // Purchases filtered by date range, status, and optional party
-  const dateFilteredPurchases = useMemo(() => {
+  // Purchases matching date range and party (before status split, for live status badges)
+  const scopedByDateAndParty = useMemo(() => {
     return purchases.filter((p) => {
-      if (!includePending && isPending(p)) return false;
       if (fromDate && p.date < fromDate) return false;
       if (toDate && p.date > toDate) return false;
       if (selectedPartyFilter) {
@@ -114,7 +113,46 @@ export default function ProcurementSummary({
       }
       return true;
     });
-  }, [purchases, includePending, fromDate, toDate, selectedPartyFilter, todayStr]);
+  }, [purchases, fromDate, toDate, selectedPartyFilter]);
+
+  const statusStats = useMemo(() => {
+    let deliveredCount = 0;
+    let deliveredQty = 0;
+    let pendingCount = 0;
+    let pendingQty = 0;
+    let overdueCount = 0;
+
+    for (const p of scopedByDateAndParty) {
+      const qty = Number(p.quantity) || 0;
+      if (isPending(p)) {
+        pendingCount += 1;
+        pendingQty += qty;
+        if (p.date < todayStr) overdueCount += 1;
+      } else {
+        deliveredCount += 1;
+        deliveredQty += qty;
+      }
+    }
+
+    return {
+      deliveredCount,
+      deliveredQty,
+      pendingCount,
+      pendingQty,
+      overdueCount,
+      totalCount: scopedByDateAndParty.length,
+    };
+  }, [scopedByDateAndParty, todayStr]);
+
+  // Purchases filtered by date range, party, and consignment status
+  const dateFilteredPurchases = useMemo(() => {
+    return scopedByDateAndParty.filter((p) => {
+      const pending = isPending(p);
+      if (statusFilter === "delivered" && pending) return false;
+      if (statusFilter === "pending" && !pending) return false;
+      return true;
+    });
+  }, [scopedByDateAndParty, statusFilter, todayStr]);
 
   // Party-wise aggregation (always computed across date-filtered deliveries; if party filter set, shows that party)
   const partyRows = useMemo(() => {
@@ -315,114 +353,151 @@ export default function ProcurementSummary({
         </div>
       </div>
 
-      {/* Custom Date Range + Party + Status Filters */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1">
+      {/* Single Horizontal Row: From Date + To Date + Party Name */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="flex items-center gap-2 border border-slate-200 rounded-xl bg-slate-50/70 focus-within:bg-white focus-within:border-indigo-500 px-3 py-1.5 transition-colors">
+          <span className="text-[11px] font-semibold text-slate-500 shrink-0 flex items-center gap-1">
             <Calendar className="w-3 h-3 text-indigo-600" />
-            From Date
-          </label>
+            From
+          </span>
           <input
             type="date"
+            aria-label="From Date"
             value={fromDate}
             onChange={(e) => {
               setFromDate(e.target.value);
               setActivePreset("custom");
             }}
-            className="w-full text-xs p-2 border border-slate-200 rounded-xl bg-slate-50/70 focus:bg-white focus:outline-none focus:border-indigo-500 font-mono text-slate-900"
+            className="w-full text-xs bg-transparent focus:outline-none font-mono text-slate-900"
           />
         </div>
 
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1">
+        <div className="flex items-center gap-2 border border-slate-200 rounded-xl bg-slate-50/70 focus-within:bg-white focus-within:border-indigo-500 px-3 py-1.5 transition-colors">
+          <span className="text-[11px] font-semibold text-slate-500 shrink-0 flex items-center gap-1">
             <Calendar className="w-3 h-3 text-indigo-600" />
-            To Date
-          </label>
+            To
+          </span>
           <input
             type="date"
+            aria-label="To Date"
             value={toDate}
             onChange={(e) => {
               setToDate(e.target.value);
               setActivePreset("custom");
             }}
-            className="w-full text-xs p-2 border border-slate-200 rounded-xl bg-slate-50/70 focus:bg-white focus:outline-none focus:border-indigo-500 font-mono text-slate-900"
+            className="w-full text-xs bg-transparent focus:outline-none font-mono text-slate-900"
           />
         </div>
 
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-            Party / Supplier
-          </label>
-          <div className="relative">
-            <select
-              value={selectedPartyFilter || "all"}
-              onChange={(e) => onSelectParty?.(e.target.value === "all" ? null : e.target.value)}
-              className="w-full text-xs p-2 border border-slate-200 rounded-xl bg-slate-50/70 focus:bg-white focus:outline-none focus:border-indigo-500 text-slate-900 font-medium"
-            >
-              <option value="all">All Parties ({allParties.length})</option>
-              {allParties.map((party) => (
-                <option key={party} value={party}>
-                  {party}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-            Consignment Status
-          </label>
-          <div className="grid grid-cols-2 bg-slate-100/90 p-1 rounded-xl text-[11px] font-semibold gap-1">
-            <button
-              type="button"
-              onClick={() => setIncludePending(false)}
-              className={`py-1.5 rounded-lg transition-all cursor-pointer ${
-                !includePending ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Delivered Only
-            </button>
-            <button
-              type="button"
-              onClick={() => setIncludePending(true)}
-              className={`py-1.5 rounded-lg transition-all cursor-pointer ${
-                includePending ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              + Pending
-            </button>
-          </div>
+        <div className="flex items-center gap-2 border border-slate-200 rounded-xl bg-slate-50/70 focus-within:bg-white focus-within:border-indigo-500 px-3 py-1.5 transition-colors">
+          <span className="text-[11px] font-semibold text-slate-500 shrink-0">
+            Party
+          </span>
+          <select
+            aria-label="Party / Supplier"
+            value={selectedPartyFilter || "all"}
+            onChange={(e) => onSelectParty?.(e.target.value === "all" ? null : e.target.value)}
+            className="w-full text-xs bg-transparent focus:outline-none text-slate-900 font-semibold cursor-pointer"
+          >
+            <option value="all">All Parties ({allParties.length})</option>
+            {allParties.map((party) => (
+              <option key={party} value={party}>
+                {party}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
-      {/* Active filter chip */}
-      {(fromDate || toDate || selectedPartyFilter) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 border border-slate-200/80 px-3.5 py-2 rounded-xl">
-          <div className="flex flex-wrap items-center gap-2 text-slate-600">
-            <span className="font-semibold text-slate-800">Active Scope:</span>
-            <span>
-              {fromDate || "Beginning"} &rarr; {toDate || "Today"}
-            </span>
-            {selectedPartyFilter && (
-              <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200 font-semibold">
-                Party: {selectedPartyFilter}
-              </span>
-            )}
-          </div>
+      {/* Live Consignment Status & Active Scope Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-slate-50/80 border border-slate-200/80 px-3 py-2 rounded-xl text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-slate-500 mr-1">
+            Consignment Status:
+          </span>
+
           <button
             type="button"
-            onClick={() => {
-              applyPreset("all");
-              onSelectParty?.(null);
-            }}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+            onClick={() => setStatusFilter("delivered")}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border ${
+              statusFilter === "delivered"
+                ? "bg-white text-slate-950 border-emerald-300 shadow-2xs"
+                : "bg-transparent text-slate-600 border-transparent hover:bg-white/70"
+            }`}
           >
-            <X className="w-3 h-3" />
-            Reset Filters
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+            <span>Delivered</span>
+            <span className="font-mono text-[10px] text-slate-500">
+              {statusStats.deliveredCount} &middot; {statusStats.deliveredQty.toFixed(1)}t
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusFilter("pending")}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border ${
+              statusFilter === "pending"
+                ? "bg-white text-slate-950 border-amber-300 shadow-2xs"
+                : "bg-transparent text-slate-600 border-transparent hover:bg-white/70"
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                statusStats.overdueCount > 0 ? "bg-rose-500" : "bg-amber-500"
+              }`}
+            />
+            <span>Pending</span>
+            <span className="font-mono text-[10px] text-slate-500">
+              {statusStats.pendingCount} &middot; {statusStats.pendingQty.toFixed(1)}t
+            </span>
+            {statusStats.overdueCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200 font-mono text-[9px] font-bold">
+                {statusStats.overdueCount} overdue
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusFilter("all")}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border ${
+              statusFilter === "all"
+                ? "bg-white text-slate-950 border-indigo-300 shadow-2xs"
+                : "bg-transparent text-slate-600 border-transparent hover:bg-white/70"
+            }`}
+          >
+            <span>All</span>
+            <span className="font-mono text-[10px] text-slate-500">({statusStats.totalCount})</span>
           </button>
         </div>
-      )}
+
+        {(fromDate || toDate || selectedPartyFilter || statusFilter !== "delivered") && (
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            {(fromDate || toDate) && (
+              <span className="font-mono text-slate-500">
+                {fromDate || "Start"} &rarr; {toDate || "Today"}
+              </span>
+            )}
+            {selectedPartyFilter && (
+              <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200 font-semibold">
+                {selectedPartyFilter}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                applyPreset("all");
+                setStatusFilter("delivered");
+                onSelectParty?.(null);
+              }}
+              className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+              Reset
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Unified KPI Summary Strip */}
       <div className="bg-slate-50/75 border border-slate-200/70 rounded-xl grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/70">
