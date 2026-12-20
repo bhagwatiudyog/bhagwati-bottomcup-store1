@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Factory,
   Database,
@@ -31,6 +31,7 @@ import { PurchaseLog, ProductionLog, DashboardMetrics } from "./types";
 import KPISection from "./components/KPISection";
 import LogForms from "./components/LogForms";
 import ProductionCharts from "./components/ProductionCharts";
+import ProcurementSummary from "./components/ProcurementSummary";
 import LogsTable from "./components/LogsTable";
 import StoreRoomManagement from "./components/StoreRoomManagement";
 import AuthModal from "./components/AuthModal";
@@ -108,6 +109,18 @@ export default function App() {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState<{ id: number; email: string } | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [selectedPartyFilter, setSelectedPartyFilter] = useState<string | null>(null);
+
+  const knownSuppliers = useMemo(() => {
+    const unique = new Set<string>();
+    purchases.forEach((p) => {
+      const name = p.supplier?.trim();
+      if (name && name !== "Standard") {
+        unique.add(name);
+      }
+    });
+    return Array.from(unique).sort((a, b) => a.localeCompare(b));
+  }, [purchases]);
 
   // Toast Auto-dismiss
   useEffect(() => {
@@ -1125,12 +1138,28 @@ export default function App() {
               <ProductionCharts logs={production} />
             </div>
 
+            {/* Party-Wise Procurement & Weighted Average Purchase Price */}
+            <div>
+              <ProcurementSummary
+                purchases={purchases}
+                selectedPartyFilter={selectedPartyFilter}
+                onSelectParty={(party) => {
+                  setSelectedPartyFilter(party);
+                  if (party) {
+                    const el = document.getElementById("audit-trail-panel");
+                    el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                  }
+                }}
+              />
+            </div>
+
             {/* Operational Audit Trails & Data Ingestion Terminal (Side-by-Side on Desktop) */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
               <div className="xl:col-span-5">
                 <LogForms
                   onAddPurchase={handleAddPurchase}
                   onAddProduction={handleAddProduction}
+                  knownSuppliers={knownSuppliers}
                   canEdit={workspaceInfo?.canEdit !== false}
                 />
               </div>
@@ -1142,6 +1171,9 @@ export default function App() {
                   onDeleteProduction={handleDeleteProduction}
                   onUpdatePurchase={handleUpdatePurchase}
                   onUpdateProduction={handleUpdateProduction}
+                  knownSuppliers={knownSuppliers}
+                  partyFilter={selectedPartyFilter}
+                  onClearPartyFilter={() => setSelectedPartyFilter(null)}
                   canEdit={workspaceInfo?.canEdit !== false}
                 />
               </div>

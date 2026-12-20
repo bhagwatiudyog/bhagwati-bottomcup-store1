@@ -22,6 +22,7 @@ export const purchases = pgTable('purchases', {
   quantity: doublePrecision('quantity').notNull(), // in Metric Tons (MT)
   supplier: text('supplier').notNull(),
   costPerTon: doublePrecision('cost_per_ton'), // INR (₹) per MT
+  commission: doublePrecision('commission'), // INR (₹) per MT commission
   notes: text('notes'),
   status: text('status').default('delivered').notNull(), // 'delivered' | 'pending'
   createdAt: timestamp('created_at').defaultNow(),

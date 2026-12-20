@@ -4,6 +4,7 @@ export interface PurchaseLog {
   quantity: number; // in Metric Tons (MT)
   supplier: string;
   costPerTon?: number; // INR (₹) per MT (optional context)
+  commission?: number; // INR (₹) per MT broker/agent commission (optional)
   notes?: string;
   status?: "delivered" | "pending"; // default: delivered
 }

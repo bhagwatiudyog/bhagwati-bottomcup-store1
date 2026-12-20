@@ -6,10 +6,16 @@ import { getRawConsumedForRun, getScrapForRun, getEffectiveYieldPercent } from "
 interface LogFormsProps {
   onAddPurchase: (purchase: Omit<PurchaseLog, "id">) => void;
   onAddProduction: (production: Omit<ProductionLog, "id">) => void;
+  knownSuppliers?: string[];
   canEdit?: boolean;
 }
 
-export default function LogForms({ onAddPurchase, onAddProduction, canEdit = true }: LogFormsProps) {
+export default function LogForms({
+  onAddPurchase,
+  onAddProduction,
+  knownSuppliers = [],
+  canEdit = true,
+}: LogFormsProps) {
   const [activeForm, setActiveForm] = useState<"production" | "purchase">("production");
 
   // Purchase Form State
@@ -17,6 +23,7 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
   const [purchaseQty, setPurchaseQty] = useState("");
   const [supplier, setSupplier] = useState("Standard");
   const [costPerTon, setCostPerTon] = useState("");
+  const [commission, setCommission] = useState("");
   const [purchaseNotes, setPurchaseNotes] = useState("");
   const [purchaseStatus, setPurchaseStatus] = useState<"delivered" | "pending">("delivered");
   const [purchaseError, setPurchaseError] = useState("");
@@ -64,18 +71,21 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
     }
 
     const costNum = costPerTon ? parseFloat(costPerTon) : undefined;
+    const commissionNum = commission ? parseFloat(commission) : undefined;
 
     onAddPurchase({
       date: purchaseDate,
       quantity: qtyNum,
       supplier: supplier.trim() || "Standard",
       costPerTon: !isNaN(costNum as number) ? costNum : undefined,
+      commission: !isNaN(commissionNum as number) ? commissionNum : undefined,
       notes: purchaseNotes.trim() || undefined,
       status: purchaseStatus,
     });
 
     setPurchaseQty("");
     setCostPerTon("");
+    setCommission("");
     setPurchaseNotes("");
     setPurchaseSuccess(
       purchaseStatus === "delivered"
@@ -296,38 +306,92 @@ export default function LogForms({ onAddPurchase, onAddProduction, canEdit = tru
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Supplier / Vendor
+                      Supplier / Party
                     </label>
                     <input
                       type="text"
+                      list="known-suppliers-list"
                       placeholder="e.g. Apex Steel & Alloys"
                       value={supplier}
                       onChange={(e) => setSupplier(e.target.value)}
                       className={inputBase}
                     />
+                    {knownSuppliers.length > 0 && (
+                      <datalist id="known-suppliers-list">
+                        {knownSuppliers.map((name) => (
+                          <option key={name} value={name} />
+                        ))}
+                      </datalist>
+                    )}
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Rate / Cost Per Ton (&#8377; / MT) <span className="text-slate-400 font-normal">(optional)</span>
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-500 pointer-events-none">
-                      &#8377;
+                {knownSuppliers.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                      Quick select:
                     </span>
-                    <input
-                      type="number"
-                      step="1"
-                      min="0"
-                      placeholder="e.g. 68500"
-                      value={costPerTon}
-                      onChange={(e) => setCostPerTon(e.target.value)}
-                      className={`${inputBase} pl-7 pr-14 font-mono`}
-                    />
-                    <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 font-semibold pointer-events-none">
-                      INR/MT
-                    </span>
+                    {knownSuppliers.slice(0, 6).map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        onClick={() => setSupplier(name)}
+                        className={`text-[11px] px-2 py-0.5 rounded-lg border transition-colors ${
+                          supplier.trim() === name
+                            ? "bg-slate-900 text-white border-slate-900 font-semibold"
+                            : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Rate / Cost (&#8377; / MT) <span className="text-slate-400 font-normal">(optional)</span>
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-500 pointer-events-none">
+                        &#8377;
+                      </span>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        placeholder="e.g. 68500"
+                        value={costPerTon}
+                        onChange={(e) => setCostPerTon(e.target.value)}
+                        className={`${inputBase} pl-7 pr-14 font-mono`}
+                      />
+                      <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 font-semibold pointer-events-none">
+                        INR/MT
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Commission (&#8377; / MT) <span className="text-slate-400 font-normal">(optional)</span>
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-500 pointer-events-none">
+                        &#8377;
+                      </span>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        placeholder="e.g. 300"
+                        value={commission}
+                        onChange={(e) => setCommission(e.target.value)}
+                        className={`${inputBase} pl-7 pr-14 font-mono`}
+                      />
+                      <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 font-semibold pointer-events-none">
+                        INR/MT
+                      </span>
+                    </div>
                   </div>
                 </div>
 

@@ -30,6 +30,10 @@ async function startServer() {
         ADD COLUMN IF NOT EXISTS is_store_seeded boolean NOT NULL DEFAULT false;
       `);
       await db.execute(sql`
+        ALTER TABLE purchases
+        ADD COLUMN IF NOT EXISTS commission double precision;
+      `);
+      await db.execute(sql`
         ALTER TABLE production
         ADD COLUMN IF NOT EXISTS raw_consumed double precision,
         ADD COLUMN IF NOT EXISTS yield_percent double precision,
@@ -69,6 +73,24 @@ async function startServer() {
   };
   await ensureSchemaReady();
 
+  const mapPurchaseRow = (p: any, userId: number, idOverride?: string) => ({
+    id: idOverride || p.id,
+    userId,
+    date: String(p.date || ""),
+    quantity: Number(p.quantity) || 0,
+    supplier: String(p.supplier || "Standard").trim() || "Standard",
+    costPerTon:
+      p.costPerTon !== undefined && p.costPerTon !== null && p.costPerTon !== ""
+        ? Number(p.costPerTon)
+        : null,
+    commission:
+      p.commission !== undefined && p.commission !== null && p.commission !== ""
+        ? Number(p.commission)
+        : null,
+    notes: p.notes ? String(p.notes) : null,
+    status: p.status === "pending" ? "pending" : "delivered",
+  });
+
   const mapProductionRow = (p: any, userId: number, idPrefix?: string) => ({
     id: idPrefix ? `${idPrefix}-${p.id || Date.now()}` : p.id,
     userId,
@@ -100,16 +122,9 @@ async function startServer() {
 
       if (!isSeeded) {
         console.log(`Seeding initial purchase logs for user ID: ${userId}`);
-        const purchasesToInsert = initialPurchaseLogs.map((p) => ({
-          id: `${p.id}-${userId}`,
-          userId: userId,
-          date: p.date,
-          quantity: p.quantity,
-          supplier: p.supplier,
-          costPerTon: p.costPerTon || null,
-          notes: p.notes || null,
-          status: p.status || "delivered",
-        }));
+        const purchasesToInsert = initialPurchaseLogs.map((p) =>
+          mapPurchaseRow(p, userId, `${p.id}-${userId}`)
+        );
         if (purchasesToInsert.length > 0) {
           await db.insert(purchases).values(purchasesToInsert);
         }
@@ -361,23 +376,16 @@ async function startServer() {
         return res.status(401).json({ error: "Unauthorized: Workspace owner not found" });
       }
 
-      const { id, date, quantity, supplier, costPerTon, notes, status } = req.body;
+      const { id, date, quantity, supplier, costPerTon, commission, notes, status } = req.body;
       if (!id || !date || quantity === undefined || !supplier) {
         return res.status(400).json({ error: "Missing required fields for purchase log" });
       }
 
       const newRecord = await db
         .insert(purchases)
-        .values({
-          id,
-          userId: workspaceOwnerId,
-          date,
-          quantity: Number(quantity),
-          supplier,
-          costPerTon: costPerTon ? Number(costPerTon) : null,
-          notes: notes || null,
-          status: status || "delivered",
-        })
+        .values(
+          mapPurchaseRow({ id, date, quantity, supplier, costPerTon, commission, notes, status }, workspaceOwnerId)
+        )
         .returning();
 
       res.status(201).json(newRecord[0]);
@@ -396,15 +404,26 @@ async function startServer() {
       }
 
       const { id } = req.params;
-      const { date, quantity, supplier, costPerTon, notes, status } = req.body;
+      const { date, quantity, supplier, costPerTon, commission, notes, status } = req.body;
 
       const updatedRecord = await db
         .update(purchases)
         .set({
           date,
           quantity: quantity !== undefined ? Number(quantity) : undefined,
-          supplier,
-          costPerTon: costPerTon !== undefined ? (costPerTon ? Number(costPerTon) : null) : undefined,
+          supplier: supplier !== undefined ? String(supplier).trim() : undefined,
+          costPerTon:
+            costPerTon !== undefined
+              ? costPerTon !== null && costPerTon !== ""
+                ? Number(costPerTon)
+                : null
+              : undefined,
+          commission:
+            commission !== undefined
+              ? commission !== null && commission !== ""
+                ? Number(commission)
+                : null
+              : undefined,
           notes: notes !== undefined ? (notes || null) : undefined,
           status: status !== undefined ? status : undefined,
         })
@@ -599,19 +618,9 @@ async function startServer() {
 
         let insertedPurchases: any[] = [];
         if (importedPurchases.length > 0) {
-          const rows = importedPurchases.map((p: any, idx: number) => ({
-            id: `p-imp-${workspaceOwnerId}-${ts}-${idx}`,
-            userId: workspaceOwnerId,
-            date: String(p.date || ""),
-            quantity: Number(p.quantity) || 0,
-            supplier: String(p.supplier || "Standard"),
-            costPerTon:
-              p.costPerTon !== undefined && p.costPerTon !== null && p.costPerTon !== ""
-                ? Number(p.costPerTon)
-                : null,
-            notes: p.notes ? String(p.notes) : null,
-            status: p.status === "pending" ? "pending" : "delivered",
-          }));
+          const rows = importedPurchases.map((p: any, idx: number) =>
+            mapPurchaseRow(p, workspaceOwnerId, `p-imp-${workspaceOwnerId}-${ts}-${idx}`)
+          );
           insertedPurchases = await tx.insert(purchases).values(rows).returning();
         }
 
@@ -1052,16 +1061,9 @@ async function startServer() {
       // Seed them with fresh defaults associated with this workspace
       console.log(`Re-seeding database for workspace user ${workspaceOwnerId}`);
       
-      const purchasesToInsert = initialPurchaseLogs.map((p) => ({
-        id: `${p.id}-${workspaceOwnerId}`,
-        userId: workspaceOwnerId,
-        date: p.date,
-        quantity: p.quantity,
-        supplier: p.supplier,
-        costPerTon: p.costPerTon || null,
-        notes: p.notes || null,
-        status: p.status || "delivered",
-      }));
+      const purchasesToInsert = initialPurchaseLogs.map((p) =>
+        mapPurchaseRow(p, workspaceOwnerId, `${p.id}-${workspaceOwnerId}`)
+      );
       let insertedPurchases: any[] = [];
       if (purchasesToInsert.length > 0) {
         insertedPurchases = await db.insert(purchases).values(purchasesToInsert).returning();
@@ -1128,16 +1130,9 @@ async function startServer() {
         await db.delete(purchases).where(eq(purchases.userId, uId));
         await db.delete(production).where(eq(production.userId, uId));
 
-        const purchasesToInsert = initialPurchaseLogs.map((p) => ({
-          id: `${p.id}-${uId}`,
-          userId: uId,
-          date: p.date,
-          quantity: p.quantity,
-          supplier: p.supplier,
-          costPerTon: p.costPerTon || null,
-          notes: p.notes || null,
-          status: p.status || "delivered",
-        }));
+        const purchasesToInsert = initialPurchaseLogs.map((p) =>
+          mapPurchaseRow(p, uId, `${p.id}-${uId}`)
+        );
         if (purchasesToInsert.length > 0) {
           await db.insert(purchases).values(purchasesToInsert);
         }
