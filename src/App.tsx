@@ -11,16 +11,10 @@ import {
   Download,
   Upload,
   Check,
-  Users,
-  UserPlus,
-  Trash2,
-  UserCheck,
   Globe,
-  Lock,
   Eye,
   AlertTriangle,
   X,
-  Copy,
   ExternalLink,
   Boxes,
 } from "lucide-react";
@@ -86,7 +80,7 @@ export default function App() {
     return initialProductionLogs;
   });
 
-  // Team collaboration state
+  // Team workspace access info
   const [workspaceInfo, setWorkspaceInfo] = useState<{
     ownerId: number;
     ownerEmail: string;
@@ -94,20 +88,12 @@ export default function App() {
     websiteUrl: string | null;
     canEdit?: boolean;
   } | null>(null);
-  const [teamMembersList, setTeamMembersList] = useState<{ id: number; memberEmail: string; createdAt: string }[]>([]);
-  const [newMemberEmail, setNewMemberEmail] = useState("");
-  const [loadingTeam, setLoadingTeam] = useState(false);
-  const [teamError, setTeamError] = useState<string | null>(null);
-  const [editingWebsiteUrl, setEditingWebsiteUrl] = useState("");
-  const [updatingWebsite, setUpdatingWebsite] = useState(false);
-  const [websiteSuccess, setWebsiteSuccess] = useState(false);
 
   // In-App Toast Notification State (replaces window.alert)
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" | "warning" } | null>(null);
 
   // Custom Confirmation Modals (replaces window.confirm)
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [memberToDelete, setMemberToDelete] = useState<{ id: number; email: string } | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [selectedPartyFilter, setSelectedPartyFilter] = useState<string | null>(null);
 
@@ -211,23 +197,15 @@ export default function App() {
           Authorization: `Bearer ${token}`,
         };
 
-        // Fetch workspace and team list
+        // Fetch workspace access metadata
         try {
           const resWorkspace = await fetch("/api/workspace", { headers });
           if (resWorkspace.ok) {
             const wData = await resWorkspace.json();
             setWorkspaceInfo(wData.workspace);
-            if (wData.workspace?.websiteUrl) {
-              setEditingWebsiteUrl(wData.workspace.websiteUrl);
-            }
-          }
-          const resTeam = await fetch("/api/team", { headers });
-          if (resTeam.ok) {
-            const tData = await resTeam.json();
-            setTeamMembersList(tData);
           }
         } catch (err) {
-          console.error("Failed to load workspace/team settings:", err);
+          console.error("Failed to load workspace settings:", err);
         }
 
         // Fetch purchases
@@ -264,114 +242,6 @@ export default function App() {
       showToast("Signed out successfully.", "info");
     } catch (error) {
       console.error("Sign out error:", error);
-    }
-  };
-
-  const handleAddTeamMember = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (workspaceInfo?.canEdit === false) {
-      showToast("Access Denied: You have view-only access to this workspace.", "warning");
-      return;
-    }
-    if (!user || !newMemberEmail.trim()) return;
-
-    setLoadingTeam(true);
-    setTeamError(null);
-    try {
-      const token = await user.getIdToken();
-      const res = await fetch("/api/team", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ email: newMemberEmail.trim() }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to add team member");
-      }
-
-      setTeamMembersList((prev) => [...prev, data]);
-      setNewMemberEmail("");
-      showToast(`Added ${data.memberEmail} to authorized team members!`, "success");
-    } catch (err: any) {
-      setTeamError(err.message || "Error adding team member");
-      showToast(err.message || "Error adding team member", "error");
-    } finally {
-      setLoadingTeam(false);
-    }
-  };
-
-  const handleConfirmRemoveTeamMember = async () => {
-    if (!memberToDelete || !user) return;
-    if (workspaceInfo?.canEdit === false) {
-      showToast("Access Denied: You have view-only access to this workspace.", "warning");
-      return;
-    }
-
-    try {
-      const token = await user.getIdToken();
-      const res = await fetch(`/api/team/${memberToDelete.id}`, {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (res.ok) {
-        setTeamMembersList((prev) => prev.filter((m) => m.id !== memberToDelete.id));
-        showToast(`Removed ${memberToDelete.email} from workspace.`, "info");
-      } else {
-        const data = await res.json();
-        showToast(data.error || "Failed to remove team member", "error");
-      }
-    } catch (err: any) {
-      console.error(err);
-      showToast("Error removing team member", "error");
-    } finally {
-      setMemberToDelete(null);
-    }
-  };
-
-  const handleUpdateWebsite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (workspaceInfo?.canEdit === false) {
-      showToast("Access Denied: You have view-only access to this workspace.", "warning");
-      return;
-    }
-    if (!user) return;
-
-    setUpdatingWebsite(true);
-    setWebsiteSuccess(false);
-    try {
-      const token = await user.getIdToken();
-      const res = await fetch("/api/workspace/website", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ websiteUrl: editingWebsiteUrl }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to update website");
-      }
-
-      setWebsiteSuccess(true);
-      setWorkspaceInfo((prev) => (prev ? { ...prev, websiteUrl: data.websiteUrl } : null));
-      if (data.websiteUrl) {
-        setEditingWebsiteUrl(data.websiteUrl);
-      }
-      showToast("Corporate website link updated successfully!", "success");
-      setTimeout(() => setWebsiteSuccess(false), 3000);
-    } catch (err: any) {
-      showToast(err.message || "Error updating website", "error");
-    } finally {
-      setUpdatingWebsite(false);
     }
   };
 
@@ -1178,213 +1048,6 @@ export default function App() {
                 />
               </div>
             </div>
-
-            {/* Workspace Collaboration & Access Control Panel */}
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)]" id="workspace-collaboration-panel">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 mb-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 bg-indigo-50 ring-1 ring-inset ring-indigo-100 rounded-xl flex items-center justify-center text-indigo-600">
-                    <Users className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900">
-                      Workspace Collaboration &amp; Team Access
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Share live operational intelligence and inventories across your floor managers
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={handleCopyShareLink}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-mono text-[10px] font-bold rounded-xl transition-all cursor-pointer uppercase tracking-wider shadow-2xs"
-                  >
-                    <Copy className="w-3 h-3" />
-                    <span>Copy Shareable URL</span>
-                  </button>
-
-                  {workspaceInfo?.isCollaborative ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 uppercase tracking-wider">
-                      <Globe className="w-3 h-3" />
-                      Viewing: {workspaceInfo.ownerEmail}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase tracking-wider">
-                      <Lock className="w-3 h-3" />
-                      Primary Workspace Owner
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                {/* Left Info/Settings Section */}
-                <div className="lg:col-span-7 space-y-4">
-                  {workspaceInfo?.isCollaborative ? (
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 space-y-3">
-                      <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                        {workspaceInfo.canEdit === false ? (
-                          <>
-                            <Eye className="w-4 h-4 text-amber-600" />
-                            Collaborative View-Only Mode Active
-                          </>
-                        ) : (
-                          <>
-                            <UserCheck className="w-4 h-4 text-emerald-600" />
-                            Collaborative Floor Manager Mode Active
-                          </>
-                        )}
-                      </h3>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        Your account (<span className="text-slate-900 font-mono font-semibold">{user?.email || "Supervisor"}</span>) has been authorized to access the shared industrial workspace owned by{" "}
-                        <span className="text-indigo-700 font-mono font-bold">{workspaceInfo.ownerEmail}</span>.
-                      </p>
-                      {workspaceInfo.canEdit === false ? (
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          You have <span className="text-amber-800 font-bold">view-only access</span>. You can inspect all purchase logs, production levels, live operational telemetry, and reports.
-                        </p>
-                      ) : (
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          You have <span className="text-emerald-800 font-bold">collaborative edit access</span>. Any new purchase entries, production run-rates, or adjustments you make will be synchronized live company-wide.
-                        </p>
-                      )}
-                      <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <p className="text-[10px] text-slate-500 font-mono uppercase tracking-wider">
-                          Permissions: {workspaceInfo.canEdit === false ? "VIEW ONLY" : "FULL WRITE ACTIVE"}
-                        </p>
-                        {workspaceInfo?.websiteUrl && (
-                          <div className="flex items-center gap-1">
-                            <span className="text-[10px] text-slate-500 font-mono uppercase tracking-wider">Website:</span>
-                            <a
-                              href={workspaceInfo.websiteUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs text-indigo-700 hover:underline font-mono font-bold inline-flex items-center gap-0.5"
-                            >
-                              {workspaceInfo.websiteUrl}
-                              <Globe className="w-3 h-3" />
-                            </a>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          Invite floor managers, partners, or supervisors to collaborate. Add their Google email address below. Once invited, send them the shareable link and they can immediately sign in to view and log production!
-                        </p>
-                      </div>
-
-                      {/* Add Member Form */}
-                      <form onSubmit={handleAddTeamMember} className="space-y-3">
-                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                          Invite a New Floor Manager / Collaborator (Email)
-                        </label>
-                        <div className="flex gap-2">
-                          <div className="relative flex-1">
-                            <input
-                              type="email"
-                              required
-                              placeholder="e.g. manager@bhagwatiudyog.com"
-                              value={newMemberEmail}
-                              onChange={(e) => setNewMemberEmail(e.target.value)}
-                              className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono placeholder:text-slate-400"
-                            />
-                          </div>
-                          <button
-                            type="submit"
-                            disabled={loadingTeam}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer disabled:opacity-50"
-                          >
-                            <UserPlus className="w-3.5 h-3.5" />
-                            {loadingTeam ? "Adding..." : "Add Member"}
-                          </button>
-                        </div>
-                        {teamError && <p className="text-xs text-rose-600 font-medium">{teamError}</p>}
-                      </form>
-
-                      {/* Configure Team Website Section */}
-                      <div className="border-t border-slate-100 pt-5 mt-2">
-                        <form onSubmit={handleUpdateWebsite} className="space-y-3">
-                          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                            Configure Team / Corporate Website URL
-                          </label>
-                          <div className="flex gap-2">
-                            <div className="relative flex-1">
-                              <input
-                                type="text"
-                                placeholder="e.g. www.bhagwatiudyog.com"
-                                value={editingWebsiteUrl}
-                                onChange={(e) => setEditingWebsiteUrl(e.target.value)}
-                                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono placeholder:text-slate-400"
-                              />
-                            </div>
-                            <button
-                              type="submit"
-                              disabled={updatingWebsite}
-                              className="bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 font-bold px-4 py-2.5 rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                            >
-                              <Globe className="w-3.5 h-3.5 text-indigo-600" />
-                              {updatingWebsite ? "Saving..." : "Save Website"}
-                            </button>
-                          </div>
-                          {websiteSuccess && (
-                            <p className="text-xs text-emerald-600 font-semibold flex items-center gap-1 animate-fade-in">
-                              <Check className="w-3.5 h-3.5" /> Team website saved successfully!
-                            </p>
-                          )}
-                        </form>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Right Collaborators List Section */}
-                <div className="lg:col-span-5 space-y-3 border-t lg:border-t-0 lg:border-l border-slate-100 pt-6 lg:pt-0 lg:pl-8">
-                  <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    Authorized Team Members ({teamMembersList.length})
-                  </h3>
-
-                  {teamMembersList.length === 0 ? (
-                    <div className="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-6 text-center">
-                      <Users className="w-6 h-6 text-slate-400 mx-auto mb-2 opacity-60" />
-                      <p className="text-xs text-slate-500">
-                        No team members invited yet. Add a collaborator email on the left to start collaborating.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
-                      {teamMembersList.map((member) => (
-                        <div
-                          key={member.id}
-                          className="flex items-center justify-between bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl"
-                        >
-                          <div className="flex items-center gap-2 overflow-hidden">
-                            <div className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0"></div>
-                            <span className="text-xs font-mono text-slate-800 truncate font-medium" title={member.memberEmail}>
-                              {member.memberEmail}
-                            </span>
-                          </div>
-
-                          {!workspaceInfo?.isCollaborative && (
-                            <button
-                              onClick={() => setMemberToDelete({ id: member.id, email: member.memberEmail })}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                              title={`Remove ${member.memberEmail} access`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
           </>
         )}
       </main>
@@ -1416,33 +1079,6 @@ export default function App() {
         </div>
       )}
 
-
-      {/* Delete Team Member Confirmation Modal */}
-      {memberToDelete && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
-            <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Remove Team Member?</h4>
-            <p className="text-xs text-slate-600">
-              Are you sure you want to revoke workspace access for{" "}
-              <span className="text-rose-600 font-mono font-bold">{memberToDelete.email}</span>?
-            </p>
-            <div className="flex gap-2 pt-2">
-              <button
-                onClick={() => setMemberToDelete(null)}
-                className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleConfirmRemoveTeamMember}
-                className="flex-1 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl cursor-pointer shadow-sm"
-              >
-                Revoke Access
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Auth Sign-In Modal (Google Popup/Redirect + Email/Password) */}
       <AuthModal
