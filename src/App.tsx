@@ -198,6 +198,7 @@ export default function App() {
         localStorage.setItem("bu_ops_purchases_v1", JSON.stringify(initialPurchaseLogs));
         localStorage.setItem("bu_ops_production_v1", JSON.stringify(initialProductionLogs));
       }
+      setSyncError(null);
       setWorkspaceInfo({
         ownerId: 1,
         ownerEmail: "supervisor@bhagwatiudyog.com",
@@ -343,11 +344,44 @@ export default function App() {
             showToast(apiErr.message || "Failed to save imported JSON to database.", "error");
           }
         } else {
-          setPurchases(parsed.purchases);
-          setProduction(parsed.production);
+          const cleanPurchases: PurchaseLog[] = parsed.purchases.map((p: any, idx: number) => ({
+            id: String(p.id || `p-imp-${Date.now()}-${idx}`),
+            date: String(p.date || formatLocalISO(new Date())),
+            quantity: Number(p.quantity) || 0,
+            supplier: String(p.supplier || "Standard").trim() || "Standard",
+            costPerTon:
+              p.costPerTon !== undefined && p.costPerTon !== null && p.costPerTon !== "" && !isNaN(Number(p.costPerTon))
+                ? Number(p.costPerTon)
+                : undefined,
+            commission:
+              p.commission !== undefined && p.commission !== null && p.commission !== "" && !isNaN(Number(p.commission))
+                ? Number(p.commission)
+                : undefined,
+            notes: p.notes ? String(p.notes) : undefined,
+            status: p.status === "pending" ? "pending" : "delivered",
+          }));
+          const cleanProduction: ProductionLog[] = parsed.production.map((p: any, idx: number) => ({
+            id: String(p.id || `l-imp-${Date.now()}-${idx}`),
+            date: String(p.date || formatLocalISO(new Date())),
+            line1: Number(p.line1) || 0,
+            line2: Number(p.line2) || 0,
+            line3: Number(p.line3) || 0,
+            rawConsumed:
+              p.rawConsumed !== undefined && p.rawConsumed !== null && p.rawConsumed !== "" && !isNaN(Number(p.rawConsumed))
+                ? Number(p.rawConsumed)
+                : undefined,
+            yieldPercent:
+              p.yieldPercent !== undefined && p.yieldPercent !== null && p.yieldPercent !== "" && !isNaN(Number(p.yieldPercent))
+                ? Number(p.yieldPercent)
+                : undefined,
+            productSpec: p.productSpec ? String(p.productSpec) : undefined,
+            notes: p.notes ? String(p.notes) : undefined,
+          }));
+          setPurchases(cleanPurchases);
+          setProduction(cleanProduction);
           localStorage.setItem("bu_ops_benchmark_restored_291026_v4", "true");
-          localStorage.setItem("bu_ops_purchases_v1", JSON.stringify(parsed.purchases));
-          localStorage.setItem("bu_ops_production_v1", JSON.stringify(parsed.production));
+          localStorage.setItem("bu_ops_purchases_v1", JSON.stringify(cleanPurchases));
+          localStorage.setItem("bu_ops_production_v1", JSON.stringify(cleanProduction));
           showToast("Backup loaded into local browser storage!", "success");
         }
       } catch {
@@ -430,6 +464,7 @@ export default function App() {
       showToast("Access Denied: You have view-only access to this workspace.", "warning");
       return;
     }
+    const prevSnapshot = purchases;
     setPurchases((prev) => prev.filter((p) => p.id !== id));
 
     if (!user) return;
@@ -445,6 +480,7 @@ export default function App() {
       showToast("Raw delivery record deleted.", "info");
     } catch (err) {
       console.error(err);
+      setPurchases(prevSnapshot);
       showToast("Failed to delete purchase from database.", "error");
     }
   };
@@ -454,6 +490,7 @@ export default function App() {
       showToast("Access Denied: You have view-only access to this workspace.", "warning");
       return;
     }
+    const prevSnapshot = production;
     setProduction((prev) => prev.filter((p) => p.id !== id));
 
     if (!user) return;
@@ -469,6 +506,7 @@ export default function App() {
       showToast("Production log deleted.", "info");
     } catch (err) {
       console.error(err);
+      setProduction(prevSnapshot);
       showToast("Failed to delete production log from database.", "error");
     }
   };
@@ -478,6 +516,7 @@ export default function App() {
       showToast("Access Denied: You have view-only access to this workspace.", "warning");
       return;
     }
+    const prevSnapshot = purchases;
     setPurchases((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
 
     if (!user) return;
@@ -497,6 +536,7 @@ export default function App() {
       showToast("Raw material record updated.", "success");
     } catch (err) {
       console.error(err);
+      setPurchases(prevSnapshot);
       showToast("Failed to update purchase in database.", "error");
     }
   };
@@ -506,6 +546,7 @@ export default function App() {
       showToast("Access Denied: You have view-only access to this workspace.", "warning");
       return;
     }
+    const prevSnapshot = production;
     setProduction((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
 
     if (!user) return;
@@ -525,6 +566,7 @@ export default function App() {
       showToast("Production log updated.", "success");
     } catch (err) {
       console.error(err);
+      setProduction(prevSnapshot);
       showToast("Failed to update production in database.", "error");
     }
   };

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { X, User, Mail, Lock, AlertTriangle, ShieldCheck, ArrowRight, ExternalLink, Copy } from "lucide-react";
 import {
   signInWithPopup,
@@ -77,6 +77,15 @@ export default function AuthModal({ isOpen, onClose, onSuccess, onCopyUrl }: Aut
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showDomainHelp, setShowDomainHelp] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

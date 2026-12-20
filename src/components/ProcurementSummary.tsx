@@ -211,8 +211,6 @@ export default function ProcurementSummary({
     let baseSpend = 0;
     let totalCommission = 0;
     let pricedCommissionSpend = 0;
-    let minRate: number | null = null;
-    let maxRate: number | null = null;
 
     for (const row of partyRows) {
       totalQty += row.totalQty;
@@ -220,15 +218,8 @@ export default function ProcurementSummary({
       baseSpend += row.baseSpend;
       totalCommission += row.totalCommission;
       pricedCommissionSpend += row.pricedCommissionSpend;
-      if (row.minRate !== null) {
-        minRate = minRate === null ? row.minRate : Math.min(minRate, row.minRate);
-      }
-      if (row.maxRate !== null) {
-        maxRate = maxRate === null ? row.maxRate : Math.max(maxRate, row.maxRate);
-      }
     }
 
-    const weightedAvgBaseRate = pricedQty > 0 ? baseSpend / pricedQty : null;
     const weightedAvgCommission = totalQty > 0 ? totalCommission / totalQty : 0;
     const weightedAvgLandedRate =
       pricedQty > 0 ? (baseSpend + pricedCommissionSpend) / pricedQty : null;
@@ -243,11 +234,8 @@ export default function ProcurementSummary({
       baseSpend,
       totalCommission,
       totalSpend,
-      weightedAvgBaseRate,
       weightedAvgCommission,
       weightedAvgLandedRate,
-      minRate,
-      maxRate,
       topParty,
       topPartyShare,
     };
@@ -486,6 +474,27 @@ export default function ProcurementSummary({
           </div>
         </div>
       </div>
+
+      {/* Inverted Date Range Warning */}
+      {fromDate && toDate && fromDate > toDate && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs text-amber-900">
+          <span>
+            <strong>Date range inverted:</strong> From ({fromDate}) is after To ({toDate}).
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const nextFrom = toDate;
+              const nextTo = fromDate;
+              setFromDate(nextFrom);
+              setToDate(nextTo);
+            }}
+            className="px-2.5 py-1 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg font-semibold text-[11px] cursor-pointer shrink-0"
+          >
+            Swap Dates
+          </button>
+        </div>
+      )}
 
       {/* Horizontal Row of 4 Compact Interactive Procurement Mini-Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">

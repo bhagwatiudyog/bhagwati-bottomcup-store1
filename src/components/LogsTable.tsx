@@ -382,9 +382,18 @@ export default function LogsTable({
                           <div className="flex items-center justify-end gap-1.5">
                             <input
                               type="number"
-                              step="0.01"
+                              step="0.001"
+                              min="0.001"
                               value={quickEditQty}
                               onChange={(e) => setQuickEditQty(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleQuickSaveQty(log);
+                                } else if (e.key === "Escape") {
+                                  setQuickEditId(null);
+                                }
+                              }}
                               className="w-20 px-2 py-0.5 border border-indigo-400 rounded text-xs bg-white text-slate-900 font-bold text-right"
                               autoFocus
                             />
@@ -512,7 +521,18 @@ export default function LogsTable({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (editingPurchase && onUpdatePurchase) {
-                  onUpdatePurchase(editingPurchase);
+                  if (
+                    editingPurchase.quantity <= 0 ||
+                    editingPurchase.commission === undefined ||
+                    isNaN(editingPurchase.commission) ||
+                    editingPurchase.commission < 0
+                  ) {
+                    return;
+                  }
+                  onUpdatePurchase({
+                    ...editingPurchase,
+                    supplier: editingPurchase.supplier.trim() || "Standard",
+                  });
                   setEditingPurchase(null);
                 }
               }}
@@ -691,7 +711,16 @@ export default function LogsTable({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (editingProduction && onUpdateProduction) {
-                  onUpdateProduction(editingProduction);
+                  const totalOut =
+                    (Number(editingProduction.line1) || 0) +
+                    (Number(editingProduction.line2) || 0) +
+                    (Number(editingProduction.line3) || 0);
+                  if (totalOut <= 0) return;
+                  onUpdateProduction({
+                    ...editingProduction,
+                    productSpec: editingProduction.productSpec?.trim() || undefined,
+                    notes: editingProduction.notes?.trim() || undefined,
+                  });
                   setEditingProduction(null);
                 }
               }}
