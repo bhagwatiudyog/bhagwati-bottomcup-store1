@@ -1,7 +1,7 @@
 import { useState, FormEvent, useEffect } from "react";
 import { PlusCircle, ShoppingBag, Factory, AlertCircle, Info, CheckCircle2 } from "lucide-react";
 import { PurchaseLog, ProductionLog } from "../types";
-import { getRawConsumedForRun, getScrapForRun, getEffectiveYieldPercent, formatLocalISO } from "../utils/production";
+import { getRawConsumedForRun, getScrapForRun, formatLocalISO } from "../utils/production";
 
 interface LogFormsProps {
   onAddPurchase: (purchase: Omit<PurchaseLog, "id">) => void;
@@ -34,10 +34,6 @@ export default function LogForms({
   const [line1Qty, setLine1Qty] = useState("");
   const [line2Qty, setLine2Qty] = useState("");
   const [line3Qty, setLine3Qty] = useState("");
-  const [productSpec, setProductSpec] = useState("");
-  const [rawConsumedInput, setRawConsumedInput] = useState("");
-  const [yieldPercentInput, setYieldPercentInput] = useState("");
-  const [prodNotes, setProdNotes] = useState("");
   const [prodError, setProdError] = useState("");
   const [prodSuccess, setProdSuccess] = useState("");
 
@@ -106,8 +102,6 @@ export default function LogForms({
     const l1 = parseFloat(line1Qty) || 0;
     const l2 = parseFloat(line2Qty) || 0;
     const l3 = parseFloat(line3Qty) || 0;
-    const rawNum = rawConsumedInput.trim() ? parseFloat(rawConsumedInput) : undefined;
-    const yieldNum = yieldPercentInput.trim() ? parseFloat(yieldPercentInput) : undefined;
 
     if (!prodDate) {
       setProdError("Please select a production date.");
@@ -118,15 +112,7 @@ export default function LogForms({
       return;
     }
     if (l1 + l2 + l3 === 0) {
-      setProdError("At least one production line must have an output greater than 0 MT.");
-      return;
-    }
-    if (rawNum !== undefined && (isNaN(rawNum) || rawNum <= 0)) {
-      setProdError("Actual Raw Consumed must be a positive number (MT).");
-      return;
-    }
-    if (yieldNum !== undefined && (isNaN(yieldNum) || yieldNum <= 0 || yieldNum > 100)) {
-      setProdError("Yield % must be between 1 and 100.");
+      setProdError("At least one team must have an output greater than 0 MT.");
       return;
     }
 
@@ -135,20 +121,12 @@ export default function LogForms({
       line1: l1,
       line2: l2,
       line3: l3,
-      rawConsumed: rawNum,
-      yieldPercent: yieldNum,
-      productSpec: productSpec.trim() || undefined,
-      notes: prodNotes.trim() || undefined,
     });
 
     const totalFinished = l1 + l2 + l3;
     setLine1Qty("");
     setLine2Qty("");
     setLine3Qty("");
-    setProductSpec("");
-    setRawConsumedInput("");
-    setYieldPercentInput("");
-    setProdNotes("");
     setProdSuccess(`Logged production run: ${totalFinished.toFixed(2)} MT of finished Bottom Cups.`);
   };
 
@@ -156,13 +134,10 @@ export default function LogForms({
     line1: parseFloat(line1Qty) || 0,
     line2: parseFloat(line2Qty) || 0,
     line3: parseFloat(line3Qty) || 0,
-    rawConsumed: rawConsumedInput.trim() ? parseFloat(rawConsumedInput) : undefined,
-    yieldPercent: yieldPercentInput.trim() ? parseFloat(yieldPercentInput) : undefined,
   };
   const previewLineSum = previewLog.line1 + previewLog.line2 + previewLog.line3;
   const previewRawConsumption = getRawConsumedForRun(previewLog);
   const previewScrapYield = getScrapForRun(previewLog);
-  const previewEffectiveYield = getEffectiveYieldPercent(previewLog);
 
   const inputBase =
     "w-full text-xs p-2.5 border border-slate-200 rounded-xl bg-slate-50/60 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all text-slate-900";
@@ -504,69 +479,11 @@ export default function LogForms({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Product / Size Spec
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 52mm / 0.25mm"
-                      value={productSpec}
-                      onChange={(e) => setProductSpec(e.target.value)}
-                      className={inputBase}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Actual Raw Used (MT)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      placeholder={`Auto (${(previewLineSum * 2).toFixed(2)})`}
-                      value={rawConsumedInput}
-                      onChange={(e) => setRawConsumedInput(e.target.value)}
-                      className={`${inputBase} font-mono`}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Yield % <span className="text-slate-400 font-normal">(def. 50%)</span>
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="1"
-                      max="100"
-                      placeholder="50"
-                      value={yieldPercentInput}
-                      onChange={(e) => setYieldPercentInput(e.target.value)}
-                      disabled={Boolean(rawConsumedInput.trim())}
-                      className={`${inputBase} font-mono disabled:opacity-50`}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Production Notes
-                  </label>
-                  <textarea
-                    rows={1}
-                    placeholder="Shift details, downtime, calibration notes..."
-                    value={prodNotes}
-                    onChange={(e) => setProdNotes(e.target.value)}
-                    className={`${inputBase} resize-none`}
-                  />
-                </div>
-
                 {/* Live Conversion Summary */}
                 <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-3 flex flex-col gap-2">
                   <span className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
                     <Info className="w-3.5 h-3.5 text-indigo-600" />
-                    Conversion Preview ({previewEffectiveYield.toFixed(1)}% Yield)
+                    Conversion Preview (50.0% Yield)
                   </span>
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div className="bg-white p-2 rounded-lg border border-slate-200/70">
