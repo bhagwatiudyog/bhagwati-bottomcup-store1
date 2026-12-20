@@ -114,10 +114,10 @@ export function StoreRecordsTable({
           {/* 1. ACTIVE SKUS & UNIT TOTALS */}
           <div
             onClick={onSwitchToStockView}
-            className={`rounded-2xl p-4 border transition-all cursor-pointer flex flex-col justify-between ${
+            className={`group rounded-2xl p-4 border transition-all duration-150 cursor-pointer flex flex-col justify-between ${
               isLight
-                ? "bg-slate-50/70 border-slate-200/80 hover:bg-slate-100/70"
-                : "bg-[#0F1115] border-slate-800 hover:bg-slate-900"
+                ? "bg-slate-50/70 border-slate-200/80 hover:bg-white hover:border-amber-400 hover:shadow-md hover:-translate-y-0.5"
+                : "bg-[#0F1115] border-slate-800 hover:bg-slate-900 hover:border-amber-500/60 hover:-translate-y-0.5"
             }`}
             title="Click to inspect Current Stock Balance table"
           >
@@ -163,15 +163,22 @@ export function StoreRecordsTable({
                 </span>
               </div>
               <div className={`text-[11px] font-mono truncate pt-0.5 ${isLight ? "text-slate-600" : "text-slate-400"}`} title={formatUnitBreakdown(summaryMetrics.unitBalances)}>
-                {formatUnitBreakdown(summaryMetrics.unitBalances, { emptyLabel: "No stock" })}
+                <span className="group-hover:hidden">
+                  {formatUnitBreakdown(summaryMetrics.unitBalances, { emptyLabel: "No stock" })}
+                </span>
+                <span className="hidden group-hover:inline text-amber-700 font-semibold">
+                  Open Stock Summary &rarr;
+                </span>
               </div>
             </div>
           </div>
 
           {/* 2. TOTAL ITEMS PER STORE (GROUPED BY UNIT) */}
           <div
-            className={`rounded-2xl p-4 border transition-all flex flex-col justify-between ${
-              isLight ? "bg-slate-50/70 border-slate-200/80" : "bg-[#0F1115] border-slate-800"
+            className={`rounded-2xl p-4 border transition-all duration-150 flex flex-col justify-between ${
+              isLight
+                ? "bg-slate-50/70 border-slate-200/80 hover:bg-white hover:border-blue-300 hover:shadow-md hover:-translate-y-0.5"
+                : "bg-[#0F1115] border-slate-800 hover:border-blue-500/50 hover:-translate-y-0.5"
             }`}
           >
             <div className="flex items-center justify-between mb-2">
@@ -227,8 +234,11 @@ export function StoreRecordsTable({
 
           {/* 3. ADDED THIS WEEK (GROUPED BY UNIT) */}
           <div
-            className={`rounded-2xl p-4 border transition-all flex flex-col justify-between ${
-              isLight ? "bg-slate-50/70 border-slate-200/80" : "bg-[#0F1115] border-slate-800"
+            onClick={() => setFilterType("inward")}
+            className={`group rounded-2xl p-4 border transition-all duration-150 cursor-pointer flex flex-col justify-between ${
+              isLight
+                ? "bg-slate-50/70 border-slate-200/80 hover:bg-white hover:border-emerald-400 hover:shadow-md hover:-translate-y-0.5"
+                : "bg-[#0F1115] border-slate-800 hover:bg-slate-900 hover:border-emerald-500/60 hover:-translate-y-0.5"
             }`}
           >
             <div className="flex items-start justify-between">
@@ -271,8 +281,11 @@ export function StoreRecordsTable({
 
           {/* 4. REMOVED THIS WEEK (GROUPED BY UNIT) */}
           <div
-            className={`rounded-2xl p-4 border transition-all flex flex-col justify-between ${
-              isLight ? "bg-slate-50/70 border-slate-200/80" : "bg-[#0F1115] border-slate-800"
+            onClick={() => setFilterType("outward")}
+            className={`group rounded-2xl p-4 border transition-all duration-150 cursor-pointer flex flex-col justify-between ${
+              isLight
+                ? "bg-slate-50/70 border-slate-200/80 hover:bg-white hover:border-amber-400 hover:shadow-md hover:-translate-y-0.5"
+                : "bg-[#0F1115] border-slate-800 hover:bg-slate-900 hover:border-amber-500/60 hover:-translate-y-0.5"
             }`}
           >
             <div className="flex items-start justify-between">

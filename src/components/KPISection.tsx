@@ -41,11 +41,48 @@ export default function KPISection({ metrics, onNavigateToAudit }: KPISectionPro
   } = metrics;
 
   const [showFormulaModal, setShowFormulaModal] = useState(false);
+  const [hoveredCard, setHoveredCard] = useState<
+    "stock" | "runway" | "incoming" | "output" | "groups" | null
+  >(null);
 
   const overallYieldPercent =
     totalRawConsumed > 0 && totalProduction > 0
       ? (totalProduction / totalRawConsumed) * 100
       : 50;
+
+  const bufferDelta = currentStock - safetyBufferStock;
+  const totalRunAvg =
+    totalProduction > 0 ? lineMetrics.line1Avg + lineMetrics.line2Avg + lineMetrics.line3Avg : 0;
+  const groupData = [
+    {
+      label: "Rajkumar",
+      total: lineMetrics.line1Total,
+      avg: lineMetrics.line1Avg,
+      color: "bg-indigo-600",
+      dot: "bg-indigo-600",
+    },
+    {
+      label: "Shatrughan",
+      total: lineMetrics.line2Total,
+      avg: lineMetrics.line2Avg,
+      color: "bg-emerald-600",
+      dot: "bg-emerald-600",
+    },
+    {
+      label: "Shivkumar",
+      total: lineMetrics.line3Total,
+      avg: lineMetrics.line3Avg,
+      color: "bg-amber-500",
+      dot: "bg-amber-500",
+    },
+  ];
+  const topGroup = [...groupData].sort((a, b) => b.total - a.total)[0];
+  const topGroupShare = totalProduction > 0 ? (topGroup.total / totalProduction) * 100 : 0;
+
+  const scrollToCharts = () => {
+    const el = document.getElementById("analytics-engine-panel");
+    el?.scrollIntoView({ behavior: "smooth" });
+  };
 
   return (
     <div className="space-y-4" id="kpi-section">
@@ -124,10 +161,29 @@ export default function KPISection({ metrics, onNavigateToAudit }: KPISectionPro
           </div>
         </div>
 
-        {/* Single Horizontal Row of 5 Compact Mini-Cards */}
+        {/* Single Horizontal Row of 5 Interactive Mini-Cards */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
           {/* Mini-Card 1: Raw Material Stock */}
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-3 flex flex-col justify-between gap-2">
+          <div
+            role="button"
+            tabIndex={0}
+            onMouseEnter={() => setHoveredCard("stock")}
+            onMouseLeave={() => setHoveredCard((c) => (c === "stock" ? null : c))}
+            onFocus={() => setHoveredCard("stock")}
+            onBlur={() => setHoveredCard((c) => (c === "stock" ? null : c))}
+            onClick={() => onNavigateToAudit?.()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onNavigateToAudit?.();
+              }
+            }}
+            className={`rounded-xl border p-3 flex flex-col justify-between gap-2 transition-all duration-150 cursor-pointer outline-none ${
+              hoveredCard === "stock"
+                ? "bg-white border-indigo-400 ring-2 ring-indigo-500/15 shadow-md -translate-y-0.5"
+                : "border-slate-200/80 bg-slate-50/55 hover:bg-white"
+            }`}
+          >
             <div>
               <div className="flex items-center justify-between gap-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
                 <span className="flex items-center gap-1">
@@ -135,7 +191,9 @@ export default function KPISection({ metrics, onNavigateToAudit }: KPISectionPro
                   Raw Stock
                 </span>
                 <span className="font-mono text-indigo-600 normal-case">
-                  5d: {safetyBufferStock.toFixed(1)}t
+                  {hoveredCard === "stock"
+                    ? `${bufferDelta >= 0 ? "+" : ""}${bufferDelta.toFixed(1)}t vs 5d`
+                    : `5d: ${safetyBufferStock.toFixed(1)}t`}
                 </span>
               </div>
               <div className="mt-1.5 flex items-baseline gap-1">
@@ -160,20 +218,51 @@ export default function KPISection({ metrics, onNavigateToAudit }: KPISectionPro
               </div>
             </div>
             <div className="text-[10px] font-mono text-slate-500 flex items-center justify-between">
-              <span>In {totalPurchasedDelivered.toFixed(1)}t</span>
-              <span>Out {totalRawConsumed.toFixed(1)}t</span>
+              {hoveredCard === "stock" ? (
+                <span className="text-indigo-700 font-semibold truncate">
+                  {bufferDelta >= 0
+                    ? `Buffer +${bufferDelta.toFixed(1)}t · Deliveries ↗`
+                    : `Deficit ${bufferDelta.toFixed(1)}t · Reorder ↗`}
+                </span>
+              ) : (
+                <>
+                  <span>In {totalPurchasedDelivered.toFixed(1)}t</span>
+                  <span>Out {totalRawConsumed.toFixed(1)}t</span>
+                </>
+              )}
             </div>
           </div>
 
           {/* Mini-Card 2: Stock Runway */}
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-3 flex flex-col justify-between gap-2">
+          <div
+            role="button"
+            tabIndex={0}
+            onMouseEnter={() => setHoveredCard("runway")}
+            onMouseLeave={() => setHoveredCard((c) => (c === "runway" ? null : c))}
+            onFocus={() => setHoveredCard("runway")}
+            onBlur={() => setHoveredCard((c) => (c === "runway" ? null : c))}
+            onClick={() => setShowFormulaModal(true)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setShowFormulaModal(true);
+              }
+            }}
+            className={`rounded-xl border p-3 flex flex-col justify-between gap-2 transition-all duration-150 cursor-pointer outline-none ${
+              hoveredCard === "runway"
+                ? "bg-white border-amber-400 ring-2 ring-amber-500/15 shadow-md -translate-y-0.5"
+                : "border-slate-200/80 bg-slate-50/55 hover:bg-white"
+            }`}
+          >
             <div>
               <div className="flex items-center justify-between gap-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
                 <span className="flex items-center gap-1">
                   <CalendarDays className="w-3 h-3 text-amber-600 shrink-0" />
                   Runway
                 </span>
-                <span className="font-mono text-slate-500 normal-case">7d avg</span>
+                <span className="font-mono text-slate-500 normal-case">
+                  {hoveredCard === "runway" ? "Formula ↗" : "7d avg"}
+                </span>
               </div>
               <div className="mt-1.5 flex items-baseline gap-1">
                 <span className="text-xl font-mono font-bold text-slate-950 tabular-nums leading-none">
@@ -183,13 +272,42 @@ export default function KPISection({ metrics, onNavigateToAudit }: KPISectionPro
               </div>
             </div>
             <div className="text-[10px] text-slate-600 flex items-center justify-between">
-              <span>Burn Rate</span>
-              <strong className="font-mono text-slate-900">{avgDailyConsumption.toFixed(2)} MT/d</strong>
+              {hoveredCard === "runway" ? (
+                <span className="font-mono font-semibold text-amber-700 truncate">
+                  5d Buffer: {safetyBufferStock.toFixed(1)}t · Click formula
+                </span>
+              ) : (
+                <>
+                  <span>Burn Rate</span>
+                  <strong className="font-mono text-slate-900">{avgDailyConsumption.toFixed(2)} MT/d</strong>
+                </>
+              )}
             </div>
           </div>
 
           {/* Mini-Card 3: Next Consignment */}
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-3 flex flex-col justify-between gap-2">
+          <div
+            role="button"
+            tabIndex={0}
+            onMouseEnter={() => setHoveredCard("incoming")}
+            onMouseLeave={() => setHoveredCard((c) => (c === "incoming" ? null : c))}
+            onFocus={() => setHoveredCard("incoming")}
+            onBlur={() => setHoveredCard((c) => (c === "incoming" ? null : c))}
+            onClick={() => onNavigateToAudit?.()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onNavigateToAudit?.();
+              }
+            }}
+            className={`rounded-xl border p-3 flex flex-col justify-between gap-2 transition-all duration-150 cursor-pointer outline-none ${
+              hoveredCard === "incoming"
+                ? isConsignmentOverdue
+                  ? "bg-white border-rose-400 ring-2 ring-rose-500/15 shadow-md -translate-y-0.5"
+                  : "bg-white border-indigo-400 ring-2 ring-indigo-500/15 shadow-md -translate-y-0.5"
+                : "border-slate-200/80 bg-slate-50/55 hover:bg-white"
+            }`}
+          >
             <div>
               <div className="flex items-center justify-between gap-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
                 <span className="flex items-center gap-1">
@@ -224,35 +342,64 @@ export default function KPISection({ metrics, onNavigateToAudit }: KPISectionPro
               )}
             </div>
             <div className="text-[10px] flex items-center justify-between">
-              <span className="text-slate-500">Coverage</span>
-              {hasPendingConsignment && nextConsignmentDate ? (
-                isConsignmentOverdue ? (
-                  <span className="font-mono font-semibold text-amber-700">
-                    Lasts {daysOfStockRemaining.toFixed(1)}d
-                  </span>
-                ) : stockGapBeforeConsignment !== undefined ? (
-                  stockGapBeforeConsignment >= 0 ? (
-                    <span className="font-mono font-semibold text-emerald-700 inline-flex items-center gap-0.5">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                      +{stockGapBeforeConsignment.toFixed(1)}d
-                    </span>
-                  ) : (
-                    <span className="font-mono font-semibold text-rose-700 inline-flex items-center gap-0.5">
-                      <AlertTriangle className="w-3 h-3 text-rose-600" />
-                      -{Math.abs(stockGapBeforeConsignment).toFixed(1)}d
-                    </span>
-                  )
-                ) : (
-                  <span className="text-slate-400 font-mono">&mdash;</span>
-                )
+              {hoveredCard === "incoming" ? (
+                <span className="font-mono font-semibold text-indigo-700 truncate">
+                  {totalPendingQuantity > 0
+                    ? `With stock: ${(currentStock + totalPendingQuantity).toFixed(1)}t · Logs ↗`
+                    : "Click to view Deliveries ↗"}
+                </span>
               ) : (
-                <span className="text-slate-400 font-mono">&mdash;</span>
+                <>
+                  <span className="text-slate-500">Coverage</span>
+                  {hasPendingConsignment && nextConsignmentDate ? (
+                    isConsignmentOverdue ? (
+                      <span className="font-mono font-semibold text-amber-700">
+                        Lasts {daysOfStockRemaining.toFixed(1)}d
+                      </span>
+                    ) : stockGapBeforeConsignment !== undefined ? (
+                      stockGapBeforeConsignment >= 0 ? (
+                        <span className="font-mono font-semibold text-emerald-700 inline-flex items-center gap-0.5">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                          +{stockGapBeforeConsignment.toFixed(1)}d
+                        </span>
+                      ) : (
+                        <span className="font-mono font-semibold text-rose-700 inline-flex items-center gap-0.5">
+                          <AlertTriangle className="w-3 h-3 text-rose-600" />
+                          -{Math.abs(stockGapBeforeConsignment).toFixed(1)}d
+                        </span>
+                      )
+                    ) : (
+                      <span className="text-slate-400 font-mono">&mdash;</span>
+                    )
+                  ) : (
+                    <span className="text-slate-400 font-mono">&mdash;</span>
+                  )}
+                </>
               )}
             </div>
           </div>
 
           {/* Mini-Card 4: Output & Yield */}
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-3 flex flex-col justify-between gap-2">
+          <div
+            role="button"
+            tabIndex={0}
+            onMouseEnter={() => setHoveredCard("output")}
+            onMouseLeave={() => setHoveredCard((c) => (c === "output" ? null : c))}
+            onFocus={() => setHoveredCard("output")}
+            onBlur={() => setHoveredCard((c) => (c === "output" ? null : c))}
+            onClick={scrollToCharts}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                scrollToCharts();
+              }
+            }}
+            className={`rounded-xl border p-3 flex flex-col justify-between gap-2 transition-all duration-150 cursor-pointer outline-none ${
+              hoveredCard === "output"
+                ? "bg-white border-emerald-400 ring-2 ring-emerald-500/15 shadow-md -translate-y-0.5"
+                : "border-slate-200/80 bg-slate-50/55 hover:bg-white"
+            }`}
+          >
             <div>
               <div className="flex items-center justify-between gap-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
                 <span className="flex items-center gap-1">
@@ -271,26 +418,51 @@ export default function KPISection({ metrics, onNavigateToAudit }: KPISectionPro
               </div>
             </div>
             <div className="text-[10px] text-slate-500 flex items-center justify-between font-mono">
-              <span>Scrap <strong className="text-amber-700">{totalScrap.toFixed(1)}t</strong></span>
-              <span>{(totalProduction > 0 ? lineMetrics.line1Avg + lineMetrics.line2Avg + lineMetrics.line3Avg : 0).toFixed(2)}/run</span>
+              {hoveredCard === "output" ? (
+                <span className="text-emerald-700 font-semibold truncate">
+                  Raw Used: {totalRawConsumed.toFixed(1)}t · Charts ↗
+                </span>
+              ) : (
+                <>
+                  <span>Scrap <strong className="text-amber-700">{totalScrap.toFixed(1)}t</strong></span>
+                  <span>{totalRunAvg.toFixed(2)}/run</span>
+                </>
+              )}
             </div>
           </div>
 
           {/* Mini-Card 5: Press Groups */}
-          <div className="col-span-2 md:col-span-2 lg:col-span-1 rounded-xl border border-slate-200/80 bg-slate-50/55 p-3 flex flex-col justify-between gap-1.5">
+          <div
+            role="button"
+            tabIndex={0}
+            onMouseEnter={() => setHoveredCard("groups")}
+            onMouseLeave={() => setHoveredCard((c) => (c === "groups" ? null : c))}
+            onFocus={() => setHoveredCard("groups")}
+            onBlur={() => setHoveredCard((c) => (c === "groups" ? null : c))}
+            onClick={scrollToCharts}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                scrollToCharts();
+              }
+            }}
+            className={`col-span-2 md:col-span-2 lg:col-span-1 rounded-xl border p-3 flex flex-col justify-between gap-1.5 transition-all duration-150 cursor-pointer outline-none ${
+              hoveredCard === "groups"
+                ? "bg-white border-indigo-400 ring-2 ring-indigo-500/15 shadow-md -translate-y-0.5"
+                : "border-slate-200/80 bg-slate-50/55 hover:bg-white"
+            }`}
+          >
             <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
               <span className="flex items-center gap-1">
                 <Layers className="w-3 h-3 text-slate-500 shrink-0" />
                 Press Groups
               </span>
-              <span className="font-mono normal-case text-slate-400">Share</span>
+              <span className="font-mono normal-case text-slate-500">
+                {hoveredCard === "groups" ? `Top: ${topGroup.label}` : "Share"}
+              </span>
             </div>
             <div className="space-y-1">
-              {[
-                { label: "Rajkumar", total: lineMetrics.line1Total, color: "bg-indigo-600", dot: "bg-indigo-600" },
-                { label: "Shatrughan", total: lineMetrics.line2Total, color: "bg-emerald-600", dot: "bg-emerald-600" },
-                { label: "Shivkumar", total: lineMetrics.line3Total, color: "bg-amber-500", dot: "bg-amber-500" },
-              ].map((grp) => {
+              {groupData.map((grp) => {
                 const share = totalProduction > 0 ? (grp.total / totalProduction) * 100 : 0;
                 return (
                   <div key={grp.label} className="flex items-center gap-1.5 text-[10px]">
@@ -302,14 +474,34 @@ export default function KPISection({ metrics, onNavigateToAudit }: KPISectionPro
                         style={{ width: `${Math.min(100, Math.max(3, share))}%` }}
                       />
                     </div>
-                    <span className="font-mono text-slate-700 font-semibold w-10 text-right shrink-0">
-                      {grp.total.toFixed(1)}t
+                    <span className="font-mono text-slate-700 font-semibold w-12 text-right shrink-0">
+                      {hoveredCard === "groups" ? `${share.toFixed(0)}%` : `${grp.total.toFixed(1)}t`}
                     </span>
                   </div>
                 );
               })}
             </div>
           </div>
+        </div>
+
+        {/* Interactive Live Telemetry Inspector Strip */}
+        <div className="min-h-[26px] px-3 py-1 rounded-xl bg-slate-50/85 border border-slate-200/60 flex items-center justify-between gap-2 text-[11px] text-slate-600 transition-colors">
+          <span className="font-mono truncate">
+            {hoveredCard === "stock" &&
+              `Stock Balance: ${totalPurchasedDelivered.toFixed(2)} MT delivered − ${totalRawConsumed.toFixed(2)} MT consumed = ${currentStock.toFixed(2)} MT (${bufferDelta >= 0 ? `+${bufferDelta.toFixed(2)} MT above` : `${Math.abs(bufferDelta).toFixed(2)} MT below`} 5d buffer)`}
+            {hoveredCard === "runway" &&
+              `Runway Calculation: ${currentStock.toFixed(2)} MT ÷ ${avgDailyConsumption.toFixed(2)} MT/day (7-calendar-day burn) = ${avgDailyConsumption > 0 ? `${daysOfStockRemaining.toFixed(1)} days` : "N/A"} · Click to inspect Formula`}
+            {hoveredCard === "incoming" &&
+              (hasPendingConsignment && nextConsignmentDate
+                ? `Incoming Schedule: +${totalPendingQuantity.toFixed(2)} MT pending (earliest ${nextConsignmentDate}${isConsignmentOverdue ? `, overdue ${overdueDays}d` : ""}) · Total projected: ${(currentStock + totalPendingQuantity).toFixed(2)} MT`
+                : `Incoming Schedule: No pending consignments · Click to review or log raw material deliveries`)}
+            {hoveredCard === "output" &&
+              `Output & Yield: ${totalProduction.toFixed(2)} MT finished cups from ${totalRawConsumed.toFixed(2)} MT raw (${overallYieldPercent.toFixed(1)}% yield, ${totalScrap.toFixed(2)} MT scrap) · Click for Charts`}
+            {hoveredCard === "groups" &&
+              `Leading Line: ${topGroup.label} (${topGroup.total.toFixed(2)} MT · ${topGroupShare.toFixed(0)}%) · Avg/run — Rajkumar ${lineMetrics.line1Avg.toFixed(2)}, Shatrughan ${lineMetrics.line2Avg.toFixed(2)}, Shivkumar ${lineMetrics.line3Avg.toFixed(2)} MT`}
+            {!hoveredCard &&
+              "Hover any card for detailed breakdown · Click a card to jump to Formula, Charts, or Deliveries"}
+          </span>
         </div>
       </div>
 

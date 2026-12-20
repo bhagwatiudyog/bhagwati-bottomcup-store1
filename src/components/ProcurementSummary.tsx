@@ -46,6 +46,7 @@ export default function ProcurementSummary({
   const [toDate, setToDate] = useState("");
   const [statusFilter, setStatusFilter] = useState<"delivered" | "pending" | "all">("delivered");
   const [activePreset, setActivePreset] = useState<"all" | "month" | "30d" | "90d" | "fy" | "custom">("all");
+  const [hoveredKpi, setHoveredKpi] = useState<"procured" | "comm" | "landed" | null>(null);
 
   const todayStr = useMemo(() => formatLocalISO(new Date()), []);
 
@@ -499,9 +500,17 @@ export default function ProcurementSummary({
         )}
       </div>
 
-      {/* Unified KPI Summary Strip */}
-      <div className="bg-slate-50/75 border border-slate-200/70 rounded-xl grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/70">
-        <div className="p-4">
+      {/* Unified Interactive KPI Summary Strip */}
+      <div className="bg-slate-50/75 border border-slate-200/70 rounded-xl grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/70 overflow-hidden">
+        <div
+          onMouseEnter={() => setHoveredKpi("procured")}
+          onMouseLeave={() => setHoveredKpi((k) => (k === "procured" ? null : k))}
+          className={`p-4 transition-all duration-150 cursor-pointer ${
+            hoveredKpi === "procured"
+              ? "bg-white ring-1 ring-inset ring-indigo-300 shadow-xs"
+              : "hover:bg-white/60"
+          }`}
+        >
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
             <span>Total Procured</span>
             <PackageCheck className="w-4 h-4 text-indigo-600" />
@@ -512,14 +521,34 @@ export default function ProcurementSummary({
             </span>
             <span className="text-xs font-mono font-semibold text-slate-500">MT</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">
-            Across <strong className="text-slate-800 font-mono">{summary.deliveriesCount}</strong>{" "}
-            {summary.deliveriesCount === 1 ? "delivery" : "deliveries"} &middot; {partyRows.length}{" "}
-            {partyRows.length === 1 ? "party" : "parties"}
+          <p className="text-[11px] mt-1 truncate">
+            {hoveredKpi === "procured" ? (
+              summary.topParty ? (
+                <span className="text-indigo-700 font-semibold">
+                  Top: {summary.topParty.supplier} ({summary.topPartyShare.toFixed(1)}%)
+                </span>
+              ) : (
+                <span className="text-slate-500">No parties in current scope</span>
+              )
+            ) : (
+              <span className="text-slate-500">
+                Across <strong className="text-slate-800 font-mono">{summary.deliveriesCount}</strong>{" "}
+                {summary.deliveriesCount === 1 ? "delivery" : "deliveries"} &middot; {partyRows.length}{" "}
+                {partyRows.length === 1 ? "party" : "parties"}
+              </span>
+            )}
           </p>
         </div>
 
-        <div className="p-4">
+        <div
+          onMouseEnter={() => setHoveredKpi("comm")}
+          onMouseLeave={() => setHoveredKpi((k) => (k === "comm" ? null : k))}
+          className={`p-4 transition-all duration-150 cursor-pointer ${
+            hoveredKpi === "comm"
+              ? "bg-white ring-1 ring-inset ring-amber-300 shadow-xs"
+              : "hover:bg-white/60"
+          }`}
+        >
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
             <span>Total Comm. + Freight</span>
             <Percent className="w-4 h-4 text-amber-600" />
@@ -529,12 +558,30 @@ export default function ProcurementSummary({
               {formatINR(summary.totalCommission)}
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1 font-mono">
-            Avg: <strong className="text-slate-800">{formatINR(summary.weightedAvgCommission)}/MT</strong>
+          <p className="text-[11px] mt-1 font-mono truncate">
+            {hoveredKpi === "comm" ? (
+              <span className="text-amber-700 font-semibold">
+                {summary.totalSpend > 0
+                  ? `${((summary.totalCommission / summary.totalSpend) * 100).toFixed(1)}% of total spend`
+                  : "0% of total spend"}
+              </span>
+            ) : (
+              <span className="text-slate-500">
+                Avg: <strong className="text-slate-800">{formatINR(summary.weightedAvgCommission)}/MT</strong>
+              </span>
+            )}
           </p>
         </div>
 
-        <div className="p-4">
+        <div
+          onMouseEnter={() => setHoveredKpi("landed")}
+          onMouseLeave={() => setHoveredKpi((k) => (k === "landed" ? null : k))}
+          className={`p-4 transition-all duration-150 cursor-pointer ${
+            hoveredKpi === "landed"
+              ? "bg-white ring-1 ring-inset ring-indigo-300 shadow-xs"
+              : "hover:bg-white/60"
+          }`}
+        >
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
             <span>Effective Landed Avg</span>
             <TrendingUp className="w-4 h-4 text-indigo-600" />
@@ -545,8 +592,16 @@ export default function ProcurementSummary({
             </span>
             <span className="text-xs font-mono font-semibold text-slate-500">/MT</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">
-            Total Spend: <strong className="text-slate-800 font-mono">{formatINR(summary.totalSpend)}</strong>
+          <p className="text-[11px] mt-1 truncate">
+            {hoveredKpi === "landed" ? (
+              <span className="text-indigo-700 font-semibold font-mono">
+                Priced: {summary.pricedQty.toFixed(1)}/{summary.totalQty.toFixed(1)}t &middot; Incl. Comm/Frt
+              </span>
+            ) : (
+              <span className="text-slate-500">
+                Total Spend: <strong className="text-slate-800 font-mono">{formatINR(summary.totalSpend)}</strong>
+              </span>
+            )}
           </p>
         </div>
       </div>
