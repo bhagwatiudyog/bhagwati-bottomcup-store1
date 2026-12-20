@@ -218,53 +218,57 @@ export default function LogForms({
                   </div>
                 )}
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
-                    Delivery Status
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5 bg-slate-100/90 p-1 rounded-xl">
-                    <button
-                      type="button"
-                      onClick={() => setPurchaseStatus("delivered")}
-                      className={`py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                        purchaseStatus === "delivered"
-                          ? "bg-white text-indigo-700 shadow-xs"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      Delivered Stock
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPurchaseStatus("pending")}
-                      className={`py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                        purchaseStatus === "pending"
-                          ? "bg-white text-amber-800 shadow-xs"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      Pending Consignment
-                    </button>
+                {/* Row 1: Delivery Status + Date side-by-side */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Delivery Status
+                    </label>
+                    <div className="grid grid-cols-2 gap-1 bg-slate-100/90 p-1 rounded-xl">
+                      <button
+                        type="button"
+                        onClick={() => setPurchaseStatus("delivered")}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                          purchaseStatus === "delivered"
+                            ? "bg-white text-indigo-700 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        Delivered
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPurchaseStatus("pending")}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                          purchaseStatus === "pending"
+                            ? "bg-white text-amber-800 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        Pending
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {purchaseStatus === "delivered" ? "Arrival Date" : "Expected Arrival"} <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={purchaseDate}
+                      onChange={(e) => setPurchaseDate(e.target.value)}
+                      className={`${inputBase} font-mono`}
+                      required
+                    />
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {purchaseStatus === "delivered" ? "Date of Arrival" : "Expected Arrival Date"} <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    value={purchaseDate}
-                    onChange={(e) => setPurchaseDate(e.target.value)}
-                    className={`${inputBase} font-mono`}
-                    required
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Row 2: Quantity + Supplier / Party side-by-side */}
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      {purchaseStatus === "delivered" ? "Quantity Received (MT)" : "Expected Quantity (MT)"} <span className="text-rose-500">*</span>
+                      {purchaseStatus === "delivered" ? "Quantity (MT)" : "Expected Qty (MT)"} <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <input
@@ -327,10 +331,11 @@ export default function LogForms({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-3">
+                {/* Row 3: Rate + Commission & Freight side-by-side */}
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Rate / Cost (&#8377; / MT) <span className="text-slate-400 font-normal">(optional)</span>
+                      Rate (&#8377; / MT) <span className="text-slate-400 font-normal">(opt.)</span>
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-500 pointer-events-none">
@@ -343,16 +348,16 @@ export default function LogForms({
                         placeholder="e.g. 68500"
                         value={costPerTon}
                         onChange={(e) => setCostPerTon(e.target.value)}
-                        className={`${inputBase} pl-7 pr-14 font-mono`}
+                        className={`${inputBase} pl-7 pr-12 font-mono`}
                       />
-                      <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 font-semibold pointer-events-none">
-                        INR/MT
+                      <span className="absolute right-2.5 top-2.5 text-[10px] text-slate-400 font-semibold pointer-events-none">
+                        /MT
                       </span>
                     </div>
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Commission + Freight (&#8377; / MT) <span className="text-rose-500">*</span>
+                      Comm. + Freight (&#8377; / MT) <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-500 pointer-events-none">
@@ -365,44 +370,47 @@ export default function LogForms({
                         placeholder="e.g. 300"
                         value={commission}
                         onChange={(e) => setCommission(e.target.value)}
-                        className={`${inputBase} pl-7 pr-14 font-mono`}
+                        className={`${inputBase} pl-7 pr-12 font-mono`}
                         required
                       />
-                      <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 font-semibold pointer-events-none">
-                        INR/MT
+                      <span className="absolute right-2.5 top-2.5 text-[10px] text-slate-400 font-semibold pointer-events-none">
+                        /MT
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {purchaseStatus === "delivered" ? "Arrival Notes" : "Consignment Notes"}
-                  </label>
-                  <textarea
-                    rows={2}
-                    placeholder={
+                {/* Row 4: Compact Notes + Submit CTA side-by-side */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end pt-1">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {purchaseStatus === "delivered" ? "Arrival Notes" : "Consignment Notes"}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={
+                        purchaseStatus === "delivered"
+                          ? "Carrier, bill details..."
+                          : "Dispatch / order ref..."
+                      }
+                      value={purchaseNotes}
+                      onChange={(e) => setPurchaseNotes(e.target.value)}
+                      className={inputBase}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className={`w-full py-2.5 px-3 text-white font-semibold text-xs rounded-xl transition-all shadow-xs cursor-pointer ${
                       purchaseStatus === "delivered"
-                        ? "Carrier details, bill of lading, quality notes..."
-                        : "Order references, buffer planning, dispatch details..."
-                    }
-                    value={purchaseNotes}
-                    onChange={(e) => setPurchaseNotes(e.target.value)}
-                    className={`${inputBase} resize-none`}
-                  />
+                        ? "bg-indigo-600 hover:bg-indigo-700"
+                        : "bg-amber-600 hover:bg-amber-700"
+                    }`}
+                  >
+                    {purchaseStatus === "delivered" ? "Log Raw Reception" : "Schedule Consignment"}
+                  </button>
                 </div>
               </div>
-
-              <button
-                type="submit"
-                className={`w-full py-2.5 text-white font-semibold text-xs rounded-xl transition-all shadow-xs cursor-pointer mt-4 ${
-                  purchaseStatus === "delivered"
-                    ? "bg-indigo-600 hover:bg-indigo-700"
-                    : "bg-amber-600 hover:bg-amber-700"
-                }`}
-              >
-                {purchaseStatus === "delivered" ? "Log Raw Material Reception" : "Schedule Pending Consignment"}
-              </button>
             </form>
           ) : (
             <form onSubmit={handleProductionSubmit} className="space-y-4 flex flex-col h-full justify-between" id="production-form">
