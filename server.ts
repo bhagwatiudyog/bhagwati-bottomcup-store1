@@ -377,8 +377,20 @@ async function startServer() {
       }
 
       const { id, date, quantity, supplier, costPerTon, commission, notes, status } = req.body;
-      if (!id || !date || quantity === undefined || !supplier) {
-        return res.status(400).json({ error: "Missing required fields for purchase log" });
+      if (
+        !id ||
+        !date ||
+        quantity === undefined ||
+        !supplier ||
+        commission === undefined ||
+        commission === null ||
+        commission === "" ||
+        isNaN(Number(commission)) ||
+        Number(commission) < 0
+      ) {
+        return res.status(400).json({
+          error: "Missing required fields for purchase log (date, quantity, supplier, commission + freight)",
+        });
       }
 
       const newRecord = await db

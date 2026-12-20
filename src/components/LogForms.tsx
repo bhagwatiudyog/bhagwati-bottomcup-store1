@@ -71,14 +71,18 @@ export default function LogForms({
     }
 
     const costNum = costPerTon ? parseFloat(costPerTon) : undefined;
-    const commissionNum = commission ? parseFloat(commission) : undefined;
+    const commissionNum = commission.trim() !== "" ? parseFloat(commission) : NaN;
+    if (isNaN(commissionNum) || commissionNum < 0) {
+      setPurchaseError("Commission + Freight (₹/MT) is required (enter 0 if none).");
+      return;
+    }
 
     onAddPurchase({
       date: purchaseDate,
       quantity: qtyNum,
       supplier: supplier.trim() || "Standard",
       costPerTon: !isNaN(costNum as number) ? costNum : undefined,
-      commission: !isNaN(commissionNum as number) ? commissionNum : undefined,
+      commission: commissionNum,
       notes: purchaseNotes.trim() || undefined,
       status: purchaseStatus,
     });
@@ -373,7 +377,7 @@ export default function LogForms({
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Commission (&#8377; / MT) <span className="text-slate-400 font-normal">(optional)</span>
+                      Commission + Freight (&#8377; / MT) <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-500 pointer-events-none">
@@ -387,6 +391,7 @@ export default function LogForms({
                         value={commission}
                         onChange={(e) => setCommission(e.target.value)}
                         className={`${inputBase} pl-7 pr-14 font-mono`}
+                        required
                       />
                       <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 font-semibold pointer-events-none">
                         INR/MT

@@ -3,8 +3,8 @@ export interface PurchaseLog {
   date: string; // YYYY-MM-DD (For pending logs, this is the expected delivery date)
   quantity: number; // in Metric Tons (MT)
   supplier: string;
-  costPerTon?: number; // INR (₹) per MT (optional context)
-  commission?: number; // INR (₹) per MT broker/agent commission (optional)
+  costPerTon?: number; // INR (₹) per MT base rate (optional)
+  commission?: number; // INR (₹) per MT commission + freight (compulsory on entry)
   notes?: string;
   status?: "delivered" | "pending"; // default: delivered
 }

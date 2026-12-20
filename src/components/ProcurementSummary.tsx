@@ -3,7 +3,6 @@ import {
   Building2,
   Calendar,
   Download,
-  IndianRupee,
   PackageCheck,
   Percent,
   TrendingUp,
@@ -222,18 +221,14 @@ export default function ProcurementSummary({
       "Qty Sourced (MT)",
       "Share %",
       "Priced Qty (MT)",
-      "Weighted Avg Base Rate (INR/MT)",
-      "Min Rate (INR/MT)",
-      "Max Rate (INR/MT)",
-      "Avg Commission (INR/MT)",
-      "Total Commission (INR)",
+      "Avg Commission + Freight (INR/MT)",
+      "Total Commission + Freight (INR)",
       "Effective Landed Avg (INR/MT)",
-      "Total Spend Incl Commission (INR)",
+      "Total Spend Incl Comm + Freight (INR)",
       "Last Delivery Date",
     ];
     const rows = partyRows.map((row) => {
       const share = summary.totalQty > 0 ? (row.totalQty / summary.totalQty) * 100 : 0;
-      const avgBase = row.pricedQty > 0 ? row.baseSpend / row.pricedQty : 0;
       const avgComm = row.totalQty > 0 ? row.totalCommission / row.totalQty : 0;
       const landedAvg = row.pricedQty > 0 ? (row.baseSpend + row.pricedCommissionSpend) / row.pricedQty : 0;
       const totalSpend = row.baseSpend + row.totalCommission;
@@ -243,9 +238,6 @@ export default function ProcurementSummary({
         row.totalQty.toFixed(2),
         share.toFixed(1),
         row.pricedQty.toFixed(2),
-        avgBase.toFixed(2),
-        row.minRate !== null ? row.minRate.toFixed(2) : "",
-        row.maxRate !== null ? row.maxRate.toFixed(2) : "",
         avgComm.toFixed(2),
         row.totalCommission.toFixed(2),
         landedAvg.toFixed(2),
@@ -278,7 +270,7 @@ export default function ProcurementSummary({
               Procurement &amp; Party-Wise Purchase Analytics
             </h3>
             <p className="text-xs text-slate-500">
-              Track tonnage sourced per supplier, commission, and quantity-weighted average rates by date range
+              Track tonnage sourced per supplier, commission + freight, and effective landing average price by date range
             </p>
           </div>
         </div>
@@ -429,8 +421,8 @@ export default function ProcurementSummary({
         </div>
       )}
 
-      {/* 4-Card KPI Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {/* 3-Card KPI Summary Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <div className="bg-slate-50/75 border border-slate-200/70 rounded-xl p-4">
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
             <span>Total Procured</span>
@@ -451,25 +443,7 @@ export default function ProcurementSummary({
 
         <div className="bg-slate-50/75 border border-slate-200/70 rounded-xl p-4">
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
-            <span>Weighted Avg Base Price</span>
-            <IndianRupee className="w-4 h-4 text-emerald-600" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="text-2xl font-mono font-bold text-slate-950 tabular-nums">
-              {summary.weightedAvgBaseRate !== null ? formatINR(summary.weightedAvgBaseRate) : "—"}
-            </span>
-            <span className="text-xs font-mono font-semibold text-slate-500">/MT</span>
-          </div>
-          <p className="text-[11px] text-slate-500 mt-1 font-mono">
-            {summary.minRate !== null && summary.maxRate !== null
-              ? `Range: ${formatINR(summary.minRate)} – ${formatINR(summary.maxRate)}`
-              : "No rates logged in range"}
-          </p>
-        </div>
-
-        <div className="bg-slate-50/75 border border-slate-200/70 rounded-xl p-4">
-          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
-            <span>Total Commission</span>
+            <span>Total Comm. + Freight</span>
             <Percent className="w-4 h-4 text-amber-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
@@ -516,9 +490,8 @@ export default function ProcurementSummary({
               <th className="py-3 px-4">Party / Supplier</th>
               <th className="py-3 px-3 text-right">Deliveries</th>
               <th className="py-3 px-3 text-right">Qty Sourced (MT)</th>
-              <th className="py-3 px-3 text-right">Avg Base Rate</th>
-              <th className="py-3 px-3 text-right">Commission</th>
-              <th className="py-3 px-3 text-right">Landed Avg</th>
+              <th className="py-3 px-3 text-right">Comm. + Freight</th>
+              <th className="py-3 px-3 text-right">Effective Landed Avg</th>
               <th className="py-3 px-3 text-right">Total Spend</th>
               <th className="py-3 px-4 text-right">Last Delivery</th>
             </tr>
@@ -526,7 +499,6 @@ export default function ProcurementSummary({
           <tbody className="divide-y divide-slate-100">
             {partyRows.map((row) => {
               const share = summary.totalQty > 0 ? (row.totalQty / summary.totalQty) * 100 : 0;
-              const avgBase = row.pricedQty > 0 ? row.baseSpend / row.pricedQty : null;
               const avgComm = row.totalQty > 0 ? row.totalCommission / row.totalQty : 0;
               const landedAvg =
                 row.pricedQty > 0 ? (row.baseSpend + row.pricedCommissionSpend) / row.pricedQty : null;
@@ -575,21 +547,6 @@ export default function ProcurementSummary({
                   </td>
 
                   <td className="py-3 px-3 text-right font-mono whitespace-nowrap">
-                    {avgBase !== null ? (
-                      <div>
-                        <div className="font-semibold text-slate-900">{formatINR(avgBase)}/MT</div>
-                        {row.minRate !== null && row.maxRate !== null && row.minRate !== row.maxRate && (
-                          <div className="text-[10px] text-slate-400">
-                            {formatINR(row.minRate)}–{formatINR(row.maxRate)}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-slate-400">—</span>
-                    )}
-                  </td>
-
-                  <td className="py-3 px-3 text-right font-mono whitespace-nowrap">
                     {row.totalCommission > 0 ? (
                       <div>
                         <div className="font-semibold text-amber-700">{formatINR(avgComm)}/MT</div>
@@ -598,7 +555,7 @@ export default function ProcurementSummary({
                         </div>
                       </div>
                     ) : (
-                      <span className="text-slate-400">—</span>
+                      <span className="text-slate-400">₹0/MT</span>
                     )}
                   </td>
 
@@ -619,7 +576,7 @@ export default function ProcurementSummary({
 
             {partyRows.length === 0 && (
               <tr>
-                <td colSpan={8} className="py-10 text-center text-xs text-slate-400 font-mono">
+                <td colSpan={7} className="py-10 text-center text-xs text-slate-400 font-mono">
                   No purchase records found for the selected date range and filters.
                 </td>
               </tr>

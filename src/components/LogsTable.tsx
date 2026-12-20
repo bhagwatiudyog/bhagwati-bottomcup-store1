@@ -315,7 +315,9 @@ export default function LogsTable({
                 <tr className="border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider bg-slate-50 sticky top-0 z-10">
                   <th className="py-3 px-2.5 font-bold whitespace-nowrap">Date</th>
                   <th className="py-3 px-2 font-bold">Supplier</th>
-                  <th className="py-3 px-2 text-right font-bold whitespace-nowrap">Comm.</th>
+                  <th className="py-3 px-2 text-right font-bold whitespace-nowrap" title="Commission + Freight (INR/MT)">
+                    Comm.+Frt.
+                  </th>
                   <th className="py-3 px-2 font-bold">Status</th>
                   <th className="py-3 px-2 text-right font-bold whitespace-nowrap">Qty</th>
                   <th className="py-3 px-2.5 text-center font-bold">Actions</th>
@@ -350,7 +352,7 @@ export default function LogsTable({
                         )}
                       </td>
                       <td className="py-2.5 px-2 text-right font-mono text-slate-600 whitespace-nowrap">
-                        {log.commission !== undefined && log.commission !== null && log.commission > 0 ? (
+                        {log.commission !== undefined && log.commission !== null ? (
                           <span className="text-[11px] font-semibold text-amber-700">
                             &#8377;{log.commission.toLocaleString("en-IN")}
                           </span>
@@ -616,7 +618,7 @@ export default function LogsTable({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                    Commission (&#8377;/MT)
+                    Comm. + Freight (&#8377;/MT) <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -627,10 +629,11 @@ export default function LogsTable({
                     onChange={(e) =>
                       setEditingPurchase({
                         ...editingPurchase,
-                        commission: e.target.value ? parseFloat(e.target.value) : undefined,
+                        commission: e.target.value !== "" ? parseFloat(e.target.value) : undefined,
                       })
                     }
                     className="w-full text-xs p-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 font-mono"
+                    required
                   />
                 </div>
               </div>
