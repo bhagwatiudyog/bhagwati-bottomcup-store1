@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { TrendingUp, Calendar, Activity } from "lucide-react";
 import { ProductionLog } from "../types";
-import { getFinishedOutput, getRawConsumedForRun, getScrapForRun } from "../utils/production";
+import { getFinishedOutput, getRawConsumedForRun, formatLocalISO } from "../utils/production";
 
 interface ProductionChartsProps {
   logs: ProductionLog[];
@@ -64,10 +64,6 @@ export default function ProductionCharts({ logs }: ProductionChartsProps) {
       return dateStr;
     }
   };
-
-  const totalFinishedAllTime = chronologicalLogs.reduce((sum, log) => sum + getFinishedOutput(log), 0);
-  const totalRawConsumedAllTime = chronologicalLogs.reduce((sum, log) => sum + getRawConsumedForRun(log), 0);
-  const totalScrapAllTime = chronologicalLogs.reduce((sum, log) => sum + getScrapForRun(log), 0);
 
   return (
     <div
@@ -375,7 +371,7 @@ export default function ProductionCharts({ logs }: ProductionChartsProps) {
 
         {activeTab === "production" && (() => {
           const sortedLogs = [...logs].sort((a, b) => b.date.localeCompare(a.date));
-          const todayStr = new Date().toISOString().split("T")[0];
+          const todayStr = formatLocalISO(new Date());
           const todayLog = logs.find((log) => log.date === todayStr);
           const latestLogDate = sortedLogs[0]?.date;
           const referenceDate = todayLog ? todayStr : latestLogDate || todayStr;
@@ -466,22 +462,6 @@ export default function ProductionCharts({ logs }: ProductionChartsProps) {
             </div>
           );
         })()}
-      </div>
-
-      {/* Material Stats Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 mt-4 border-t border-slate-100 text-xs">
-        <div className="bg-slate-50/80 px-3.5 py-2.5 rounded-xl border border-slate-200/60 flex items-center justify-between">
-          <span className="text-slate-500 text-[11px]">Finished Cups</span>
-          <strong className="text-slate-900 font-mono text-xs">{totalFinishedAllTime.toFixed(2)} MT</strong>
-        </div>
-        <div className="bg-slate-50/80 px-3.5 py-2.5 rounded-xl border border-slate-200/60 flex items-center justify-between">
-          <span className="text-slate-500 text-[11px]">Raw Consumed</span>
-          <strong className="text-indigo-700 font-mono text-xs">{totalRawConsumedAllTime.toFixed(2)} MT</strong>
-        </div>
-        <div className="bg-slate-50/80 px-3.5 py-2.5 rounded-xl border border-slate-200/60 flex items-center justify-between">
-          <span className="text-slate-500 text-[11px]">Scrap Recycled</span>
-          <strong className="text-amber-700 font-mono text-xs">{totalScrapAllTime.toFixed(2)} MT</strong>
-        </div>
       </div>
     </div>
   );
