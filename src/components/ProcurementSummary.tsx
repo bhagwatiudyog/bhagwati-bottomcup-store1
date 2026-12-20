@@ -424,9 +424,9 @@ export default function ProcurementSummary({
         </div>
       )}
 
-      {/* 3-Card KPI Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div className="bg-slate-50/75 border border-slate-200/70 rounded-xl p-4">
+      {/* Unified KPI Summary Strip */}
+      <div className="bg-slate-50/75 border border-slate-200/70 rounded-xl grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/70">
+        <div className="p-4">
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
             <span>Total Procured</span>
             <PackageCheck className="w-4 h-4 text-indigo-600" />
@@ -444,7 +444,7 @@ export default function ProcurementSummary({
           </p>
         </div>
 
-        <div className="bg-slate-50/75 border border-slate-200/70 rounded-xl p-4">
+        <div className="p-4">
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
             <span>Total Comm. + Freight</span>
             <Percent className="w-4 h-4 text-amber-600" />
@@ -459,7 +459,7 @@ export default function ProcurementSummary({
           </p>
         </div>
 
-        <div className="bg-slate-50/75 border border-slate-200/70 rounded-xl p-4">
+        <div className="p-4">
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
             <span>Effective Landed Avg</span>
             <TrendingUp className="w-4 h-4 text-indigo-600" />
