@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { ListFilter, Calendar, Trash2, Truck, Activity, Edit2, CheckCircle, Clock, Search, X, Check } from "lucide-react";
 import { PurchaseLog, ProductionLog } from "../types";
-import { getRawConsumedForRun, getEffectiveYieldPercent } from "../utils/production";
+import { getRawConsumedForRun, getEffectiveYieldPercent, formatLocalISO } from "../utils/production";
 
 interface LogsTableProps {
   purchases: PurchaseLog[];
@@ -55,8 +55,8 @@ export default function LogsTable({
   const [quickEditId, setQuickEditId] = useState<string | null>(null);
   const [quickEditQty, setQuickEditQty] = useState<string>("");
 
-  // Today's date string YYYY-MM-DD
-  const todayStr = new Date().toISOString().split("T")[0];
+  // Today's local calendar date string YYYY-MM-DD
+  const todayStr = formatLocalISO(new Date());
 
   // Helper to check if purchase is pending
   const isPurchasePending = (log: PurchaseLog) => {

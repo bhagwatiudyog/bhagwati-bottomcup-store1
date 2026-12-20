@@ -245,13 +245,16 @@ export default function ProcurementSummary({
         row.lastDate,
       ];
     });
-    const csv = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodeURI(csv));
+    link.setAttribute("href", url);
     link.setAttribute("download", `procurement_party_summary_${fromDate || "all"}_to_${toDate || todayStr}.csv`);
     document.body.appendChild(link);
     link.click();
     link.remove();
+    URL.revokeObjectURL(url);
   };
 
   return (

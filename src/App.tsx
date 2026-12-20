@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Factory,
   Database,
@@ -34,6 +34,7 @@ import {
   getRawConsumedForRun,
   getScrapForRun,
   computeCalendar7DayBurnRate,
+  formatLocalISO,
 } from "./utils/production";
 export default function App() {
   // Navigation state (Factory Operations vs Store Room Management)
@@ -96,6 +97,28 @@ export default function App() {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [selectedPartyFilter, setSelectedPartyFilter] = useState<string | null>(null);
+  const [navHidden, setNavHidden] = useState(false);
+  const lastScrollYRef = useRef(0);
+
+  // Auto-hide sticky header when scrolling down; reveal immediately when scrolling up or near top
+  useEffect(() => {
+    const onScroll = () => {
+      const currentY = window.scrollY || 0;
+      const prevY = lastScrollYRef.current;
+
+      if (currentY <= 40) {
+        setNavHidden(false);
+      } else if (currentY - prevY > 8 && currentY > 72) {
+        setNavHidden(true);
+      } else if (prevY - currentY > 8) {
+        setNavHidden(false);
+      }
+      lastScrollYRef.current = currentY;
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const knownSuppliers = useMemo(() => {
     const unique = new Set<string>();
@@ -157,9 +180,7 @@ export default function App() {
         if (
           isRestored &&
           Array.isArray(parsedPurchases) &&
-          parsedPurchases.length > 0 &&
-          Array.isArray(parsedProduction) &&
-          parsedProduction.length > 0
+          Array.isArray(parsedProduction)
         ) {
           setPurchases(parsedPurchases);
           setProduction(parsedProduction);
@@ -267,7 +288,7 @@ export default function App() {
     downloadAnchor.setAttribute("href", dataStr);
     downloadAnchor.setAttribute(
       "download",
-      `bottomcup_operational_data_${new Date().toISOString().split("T")[0]}.json`
+      `bottomcup_operational_data_${formatLocalISO(new Date())}.json`
     );
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
@@ -335,14 +356,6 @@ export default function App() {
     };
   };
 
-  // Clock state for header telemetry
-  const [currentTime, setCurrentTime] = useState(new Date());
-
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   // Database transactions (Optimistic State updates + API requests)
   const handleAddPurchase = async (newP: Omit<PurchaseLog, "id">) => {
     if (workspaceInfo?.canEdit === false) {
@@ -368,12 +381,13 @@ export default function App() {
         },
         body: JSON.stringify(purchaseWithId),
       });
-      if (!res.ok) throw new Error("Database save failed");
-      const savedRecord = await res.json();
-      setPurchases((prev) => prev.map((p) => (p.id === tempId ? savedRecord : p)));
-    } catch (err) {
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload?.error || "Database save failed");
+      setPurchases((prev) => prev.map((p) => (p.id === tempId ? payload : p)));
+    } catch (err: any) {
       console.error(err);
-      showToast("Failed to save purchase to database.", "error");
+      setPurchases((prev) => prev.filter((p) => p.id !== tempId));
+      showToast(err?.message || "Failed to save purchase to database.", "error");
     }
   };
 
@@ -401,12 +415,13 @@ export default function App() {
         },
         body: JSON.stringify(prodWithId),
       });
-      if (!res.ok) throw new Error("Database save failed");
-      const savedRecord = await res.json();
-      setProduction((prev) => prev.map((p) => (p.id === tempId ? savedRecord : p)));
-    } catch (err) {
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload?.error || "Database save failed");
+      setProduction((prev) => prev.map((p) => (p.id === tempId ? payload : p)));
+    } catch (err: any) {
       console.error(err);
-      showToast("Failed to save production log to database.", "error");
+      setProduction((prev) => prev.filter((p) => p.id !== tempId));
+      showToast(err?.message || "Failed to save production log to database.", "error");
     }
   };
 
@@ -517,12 +532,8 @@ export default function App() {
   // Auto-persist operational logs to local storage when in supervisor session
   useEffect(() => {
     if (!user && supervisorSession) {
-      if (purchases.length > 0) {
-        localStorage.setItem("bu_ops_purchases_v1", JSON.stringify(purchases));
-      }
-      if (production.length > 0) {
-        localStorage.setItem("bu_ops_production_v1", JSON.stringify(production));
-      }
+      localStorage.setItem("bu_ops_purchases_v1", JSON.stringify(purchases));
+      localStorage.setItem("bu_ops_production_v1", JSON.stringify(production));
     }
   }, [purchases, production, user, supervisorSession]);
 
@@ -616,7 +627,7 @@ export default function App() {
   // CALCULATE LIVE METRICS & RUN-RATES
   // -----------------------------------------------------------------
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = formatLocalISO(new Date());
 
   const isPurchasePending = (p: PurchaseLog) => {
     if (p.status === "pending") return true;
@@ -756,84 +767,88 @@ export default function App() {
         </div>
       )}
 
-      {/* Unified Sticky Glass Navigation Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          {/* Brand Block */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 bg-slate-950 rounded-xl flex items-center justify-center font-bold text-white text-xs tracking-tight shadow-xs">
+      {/* Compact Auto-Hiding Single-Line Sticky Navigation Header */}
+      <header
+        className={`sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md transition-transform duration-200 ${
+          navHidden ? "-translate-y-full" : "translate-y-0"
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-1.5 flex items-center justify-between gap-2">
+          {/* Compact Brand Block */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="w-7 h-7 bg-slate-950 rounded-lg flex items-center justify-center font-bold text-white text-[11px] tracking-tight shadow-xs">
               BU
             </div>
-            <div className="leading-tight">
-              <span className="text-sm font-bold tracking-tight text-slate-950 block">
-                Bhagwati Udyog
-              </span>
-              <span className="hidden sm:block text-[10px] font-medium text-slate-500">
-                Plant &amp; Store Controls
-              </span>
-            </div>
+            <span className="hidden md:inline text-xs font-bold tracking-tight text-slate-950">
+              Bhagwati Udyog
+            </span>
           </div>
 
-          {/* Primary Segmented Module Switcher (Desktop inline) */}
-          <div className="order-3 md:order-2 w-full md:w-auto flex bg-slate-100/90 p-1 rounded-xl gap-1">
+          {/* Primary Segmented Module Switcher */}
+          <div className="flex bg-slate-100/90 p-0.5 rounded-xl gap-0.5 shrink-0">
             <button
               type="button"
-              onClick={() => setActiveTab("operations")}
-              className={`flex-1 md:flex-initial flex items-center justify-center gap-2 px-4 py-1.5 rounded-lg font-semibold text-xs transition-all cursor-pointer ${
+              onClick={() => {
+                setActiveTab("operations");
+                setNavHidden(false);
+              }}
+              className={`flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-1 rounded-lg font-semibold text-xs transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === "operations"
                   ? "bg-white text-slate-950 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <Factory className={`w-3.5 h-3.5 shrink-0 ${activeTab === "operations" ? "text-indigo-600" : ""}`} />
-              <span>Bottom Cup</span>
+              <span className="sm:hidden">Cup</span>
+              <span className="hidden sm:inline">Bottom Cup</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setActiveTab("store-room")}
-              className={`flex-1 md:flex-initial flex items-center justify-center gap-2 px-4 py-1.5 rounded-lg font-semibold text-xs transition-all cursor-pointer ${
+              onClick={() => {
+                setActiveTab("store-room");
+                setNavHidden(false);
+              }}
+              className={`flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-1 rounded-lg font-semibold text-xs transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === "store-room"
                   ? "bg-white text-slate-950 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <Boxes className={`w-3.5 h-3.5 shrink-0 ${activeTab === "store-room" ? "text-amber-600" : ""}`} />
-              <span>Store Room</span>
-              <span className="hidden lg:inline-block text-[10px] font-mono text-slate-400 font-medium">
-                A&middot;B&middot;C
-              </span>
+              <span className="sm:hidden">Store</span>
+              <span className="hidden sm:inline">Store Room</span>
             </button>
           </div>
 
-          {/* Action Tools & User Profile */}
-          <div className="order-2 md:order-3 flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
-            <div className="flex items-center gap-0.5 sm:gap-1 bg-slate-100/70 p-1 rounded-xl">
+          {/* Compact Utility Icons & Auth Status */}
+          <div className="flex items-center justify-end gap-1.5 shrink-0">
+            <div className="flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl">
               <button
                 onClick={handleCopyShareLink}
-                className="flex items-center gap-1 px-2 sm:px-2.5 py-1 hover:bg-white text-slate-700 text-[11px] font-medium rounded-lg transition-all cursor-pointer"
+                className="p-1.5 hover:bg-white text-slate-700 rounded-lg transition-all cursor-pointer"
                 title="Copy shareable link"
+                aria-label="Copy shareable link"
               >
                 <Share2 className="w-3.5 h-3.5 text-indigo-600" />
-                <span className="hidden sm:inline">Share</span>
               </button>
 
               <button
                 onClick={handleExportJSON}
-                className="flex items-center gap-1 px-2 sm:px-2.5 py-1 hover:bg-white text-slate-700 text-[11px] font-medium rounded-lg transition-all cursor-pointer"
+                className="p-1.5 hover:bg-white text-slate-700 rounded-lg transition-all cursor-pointer"
                 title="Export backup as JSON"
+                aria-label="Export backup as JSON"
               >
-                <Download className="w-3.5 h-3.5 text-slate-500" />
-                <span className="hidden sm:inline">Export</span>
+                <Download className="w-3.5 h-3.5 text-slate-600" />
               </button>
 
               {workspaceInfo?.canEdit !== false && (
                 <label
-                  className="flex items-center gap-1 px-2 sm:px-2.5 py-1 hover:bg-white text-slate-700 text-[11px] font-medium rounded-lg transition-all cursor-pointer"
+                  className="p-1.5 hover:bg-white text-slate-700 rounded-lg transition-all cursor-pointer"
                   title="Import database backup from JSON"
+                  aria-label="Import database backup from JSON"
                 >
-                  <Upload className="w-3.5 h-3.5 text-slate-500" />
-                  <span className="hidden sm:inline">Import</span>
+                  <Upload className="w-3.5 h-3.5 text-slate-600" />
                   <input
                     type="file"
                     accept=".json"
@@ -849,19 +864,20 @@ export default function App() {
                 href={workspaceInfo.websiteUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold rounded-xl transition-all cursor-pointer"
+                className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-all cursor-pointer"
+                title="Open Company Website"
+                aria-label="Open Company Website"
               >
                 <Globe className="w-3.5 h-3.5 text-indigo-600" />
-                <span className="hidden sm:inline">Website</span>
               </a>
             )}
 
             {user ? (
-              <div className="flex items-center gap-2 bg-slate-100/80 border border-slate-200/80 px-2.5 py-1 rounded-xl">
-                <span className="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 font-mono text-[10px] font-semibold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                  Cloud SQL
-                </span>
+              <div
+                className="flex items-center gap-1.5 bg-slate-100/80 border border-slate-200/80 px-2 py-1 rounded-xl"
+                title={`Cloud SQL Synced (${user.email || user.displayName || "User"})`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
@@ -874,62 +890,35 @@ export default function App() {
                     {user.email?.charAt(0).toUpperCase() || "U"}
                   </div>
                 )}
-                <span className="hidden lg:inline text-[11px] text-slate-800 font-semibold max-w-[120px] truncate">
+                <span className="hidden lg:inline text-[11px] text-slate-800 font-semibold max-w-[110px] truncate">
                   {user.displayName || user.email || "User"}
                 </span>
                 <button
                   onClick={() => setConfirmSignOut(true)}
-                  className="text-[11px] text-slate-500 hover:text-rose-600 font-semibold ml-0.5 border-l border-slate-200 pl-2 transition-colors cursor-pointer"
+                  className="text-[11px] text-slate-500 hover:text-rose-600 font-semibold border-l border-slate-200 pl-1.5 transition-colors cursor-pointer"
                   title="Log out"
                 >
                   Exit
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-1.5">
-                <span
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200 font-mono text-[10px] font-semibold"
-                  title="Data is stored only in this browser until you sign in"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                  <span className="hidden sm:inline">Local Mode</span>
-                  <span className="sm:hidden">Local</span>
-                </span>
-                <button
-                  onClick={handleGoogleSignIn}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-950 hover:bg-slate-800 text-white text-[11px] font-semibold rounded-xl transition-all cursor-pointer shadow-xs"
-                  title="Sign in to enable multi-device Cloud SQL synchronization"
-                >
-                  <User className="w-3.5 h-3.5" />
-                  <span>Sign In</span>
-                </button>
-              </div>
+              <button
+                onClick={handleGoogleSignIn}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-slate-950 hover:bg-slate-800 text-white text-[11px] font-semibold rounded-xl transition-all cursor-pointer shadow-xs whitespace-nowrap"
+                title="Local Mode (this browser only) — Click to sign in for Cloud SQL sync"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+                <span className="hidden sm:inline text-amber-300 font-mono text-[10px]">Local</span>
+                <span className="hidden sm:inline text-slate-500">&middot;</span>
+                <span>Sign In</span>
+              </button>
             )}
           </div>
         </div>
       </header>
 
       {/* Main Grid Workspace */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5 flex-1 w-full">
-        {/* Local-Only vs Cloud SQL Mode Status Banner */}
-        {!user && (
-          <div className="bg-amber-50/75 border border-amber-200/90 rounded-xl px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 text-amber-950">
-              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-              <span>
-                <strong>Floor Supervisor (Local Mode):</strong> Saved in this browser only &mdash; sign in to sync across devices.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              className="self-start sm:self-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-slate-50 border border-amber-300 text-slate-900 font-semibold text-[11px] rounded-lg transition-all cursor-pointer shadow-2xs"
-            >
-              <User className="w-3 h-3 text-indigo-600" />
-              <span>Sign In for Cloud Sync</span>
-            </button>
-          </div>
-        )}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-4 flex-1 w-full">
 
         {syncError && user && (
           <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-rose-900">
@@ -953,29 +942,25 @@ export default function App() {
 
         {activeTab === 'operations' && (
           <>
-            {/* Streamlined Page Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-1">
-              <div>
-                <div className="flex items-center gap-2 text-[11px] font-mono text-slate-500 mb-1">
-                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold ring-1 ring-inset ring-indigo-200">
-                    Bottom Cup Plant
-                  </span>
-                  <span>&middot;</span>
-                  <span>3 Press Groups &middot; 5-Day Safety Buffer</span>
-                </div>
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950">
-                  Manufacturing &amp; Inventory Operations
+            {/* Compact Inline Operations Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-950">
+                  Bottom Cup Operations
                 </h1>
+                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-mono text-[10px] font-semibold ring-1 ring-inset ring-indigo-200">
+                  3 Press Groups &middot; 5-Day Buffer
+                </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     const el = document.getElementById("data-ingestion-module");
                     el?.scrollIntoView({ behavior: "smooth" });
                   }}
-                  className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-xs flex items-center gap-1.5"
+                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-xs flex items-center gap-1.5"
                 >
                   <Factory className="w-3.5 h-3.5" />
                   <span>+ Log Entry</span>
@@ -986,7 +971,7 @@ export default function App() {
                     const el = document.getElementById("audit-trail-panel");
                     el?.scrollIntoView({ behavior: "smooth" });
                   }}
-                  className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs flex items-center gap-1.5"
+                  className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs flex items-center gap-1.5"
                 >
                   <Eye className="w-3.5 h-3.5 text-slate-500" />
                   <span>Audit Logs</span>

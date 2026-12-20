@@ -322,6 +322,11 @@ export function StoreModals({
                           {s.code}
                         </option>
                       ))}
+                    {!shelves.some((s) => s.store === editingRecord.store && s.id === editingRecord.shelfId) && (
+                      <option value={editingRecord.shelfId}>
+                        {editingRecord.shelfCode || `${editingRecord.store} - General`}
+                      </option>
+                    )}
                   </select>
                 </div>
               </div>

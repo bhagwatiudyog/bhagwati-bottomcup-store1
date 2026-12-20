@@ -1,7 +1,7 @@
 import { useState, FormEvent, useEffect } from "react";
 import { PlusCircle, ShoppingBag, Factory, AlertCircle, Info, CheckCircle2 } from "lucide-react";
 import { PurchaseLog, ProductionLog } from "../types";
-import { getRawConsumedForRun, getScrapForRun, getEffectiveYieldPercent } from "../utils/production";
+import { getRawConsumedForRun, getScrapForRun, getEffectiveYieldPercent, formatLocalISO } from "../utils/production";
 
 interface LogFormsProps {
   onAddPurchase: (purchase: Omit<PurchaseLog, "id">) => void;
@@ -19,7 +19,7 @@ export default function LogForms({
   const [activeForm, setActiveForm] = useState<"production" | "purchase">("production");
 
   // Purchase Form State
-  const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split("T")[0]);
+  const [purchaseDate, setPurchaseDate] = useState(() => formatLocalISO(new Date()));
   const [purchaseQty, setPurchaseQty] = useState("");
   const [supplier, setSupplier] = useState("Standard");
   const [costPerTon, setCostPerTon] = useState("");
@@ -30,7 +30,7 @@ export default function LogForms({
   const [purchaseSuccess, setPurchaseSuccess] = useState("");
 
   // Production Form State
-  const [prodDate, setProdDate] = useState(new Date().toISOString().split("T")[0]);
+  const [prodDate, setProdDate] = useState(() => formatLocalISO(new Date()));
   const [line1Qty, setLine1Qty] = useState("");
   const [line2Qty, setLine2Qty] = useState("");
   const [line3Qty, setLine3Qty] = useState("");
