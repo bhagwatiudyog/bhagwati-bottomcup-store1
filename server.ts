@@ -1117,50 +1117,43 @@ async function startServer() {
     });
   });
 
-  // API Route - Restore Data to 29-10-26 Benchmark in Cloud SQL
-  app.post("/api/restore-data", async (req, res) => {
+  // API Route - Restore Data to 29-10-26 Benchmark in Cloud SQL (authenticated & workspace-scoped)
+  app.post("/api/restore-data", requireAuth, requireEditAccess, async (req: AuthRequest, res) => {
     try {
-      let targetUserId = 1;
-      const authHeader = req.headers.authorization;
-      if (authHeader && authHeader.startsWith("Bearer ")) {
-        try {
-          const token = authHeader.split("Bearer ")[1];
-          const decoded = await (await import("./src/lib/firebase-admin.ts")).adminAuth.verifyIdToken(token);
-          const email = (decoded.email || "").toLowerCase().trim();
-          const userRec = await db.select().from(users).where(eq(users.email, email)).limit(1);
-          if (userRec.length > 0) {
-            targetUserId = userRec[0].id;
-          }
-        } catch (e) {
-          console.warn("Restore called with unverified token, defaulting to workspace 1:", e);
-        }
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized: Workspace owner not found" });
       }
 
-      // Purge and re-seed for target user and workspace 1
-      const usersToRestore = targetUserId === 1 ? [1] : [1, targetUserId];
-      for (const uId of usersToRestore) {
-        await db.delete(purchases).where(eq(purchases.userId, uId));
-        await db.delete(production).where(eq(production.userId, uId));
+      await db.transaction(async (tx) => {
+        await tx.delete(purchases).where(eq(purchases.userId, workspaceOwnerId));
+        await tx.delete(production).where(eq(production.userId, workspaceOwnerId));
 
         const purchasesToInsert = initialPurchaseLogs.map((p) =>
-          mapPurchaseRow(p, uId, `${p.id}-${uId}`)
+          mapPurchaseRow(p, workspaceOwnerId, `${p.id}-${workspaceOwnerId}`)
         );
         if (purchasesToInsert.length > 0) {
-          await db.insert(purchases).values(purchasesToInsert);
+          await tx.insert(purchases).values(purchasesToInsert);
         }
 
         const productionToInsert = initialProductionLogs.map((p) =>
-          mapProductionRow({ ...p, id: `${p.id}-${uId}` }, uId)
+          mapProductionRow({ ...p, id: `${p.id}-${workspaceOwnerId}` }, workspaceOwnerId)
         );
         if (productionToInsert.length > 0) {
-          await db.insert(production).values(productionToInsert);
+          await tx.insert(production).values(productionToInsert);
         }
 
-        await db.update(users).set({ isSeeded: true }).where(eq(users.id, uId));
-      }
+        await tx.update(users).set({ isSeeded: true }).where(eq(users.id, workspaceOwnerId));
+      });
 
-      const freshPurchases = await db.select().from(purchases).where(eq(purchases.userId, targetUserId));
-      const freshProduction = await db.select().from(production).where(eq(production.userId, targetUserId));
+      const freshPurchases = await db
+        .select()
+        .from(purchases)
+        .where(eq(purchases.userId, workspaceOwnerId));
+      const freshProduction = await db
+        .select()
+        .from(production)
+        .where(eq(production.userId, workspaceOwnerId));
 
       res.json({
         success: true,
