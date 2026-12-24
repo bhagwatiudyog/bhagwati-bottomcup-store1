@@ -135,22 +135,25 @@ async function startServer() {
     }
   };
 
-  // Helper to seed default Store Room shelves & entries for new workspaces
+  // Helper to seed default Store Room shelves & entries for new or shelf-empty workspaces
+  const storeSeedLocks = new Map<number, Promise<void>>();
   const seedStoreIfEmpty = async (userId: number) => {
-    try {
-      const userRecord = await db
-        .select({ isStoreSeeded: users.isStoreSeeded })
-        .from(users)
-        .where(eq(users.id, userId));
+    const active = storeSeedLocks.get(userId);
+    if (active) return active;
 
-      const isStoreSeeded = userRecord[0]?.isStoreSeeded ?? false;
+    const run = (async () => {
+      try {
+        const userRecord = await db
+          .select({ isStoreSeeded: users.isStoreSeeded })
+          .from(users)
+          .where(eq(users.id, userId));
 
-      if (!isStoreSeeded) {
+        const isStoreSeeded = userRecord[0]?.isStoreSeeded ?? false;
+
         const existingShelves = await db
-          .select({ id: storeShelves.id })
+          .select()
           .from(storeShelves)
-          .where(eq(storeShelves.userId, userId))
-          .limit(1);
+          .where(eq(storeShelves.userId, userId));
 
         if (existingShelves.length === 0) {
           const shelvesToInsert = INITIAL_DEFAULT_SHELVES.map((s) => ({
@@ -164,115 +167,121 @@ async function startServer() {
           if (shelvesToInsert.length > 0) {
             await db.insert(storeShelves).values(shelvesToInsert).onConflictDoNothing();
           }
-
-          const entriesToInsert = INITIAL_DEFAULT_ITEMS.map((item) => ({
-            id: `${item.id}-${userId}`,
-            userId,
-            type: item.type,
-            date: normalizeToISO(item.date) || item.date,
-            store: item.store,
-            shelfId: `${item.shelfId}-${userId}`,
-            shelfCode: item.shelfCode,
-            productName: item.productName,
-            quantity: item.quantity,
-            unit: normalizeUnitDisplay(item.unit),
-            personName: item.personName || null,
-            remarks: item.remarks || null,
-            createdAt: item.createdAt ? new Date(item.createdAt) : new Date(),
-          }));
-          if (entriesToInsert.length > 0) {
-            await db.insert(storeEntries).values(entriesToInsert).onConflictDoNothing();
-          }
         }
 
-        await db
-          .update(users)
-          .set({ isStoreSeeded: true })
-          .where(eq(users.id, userId));
-      }
+        if (!isStoreSeeded) {
+          if (existingShelves.length === 0) {
+            const entriesToInsert = INITIAL_DEFAULT_ITEMS.map((item) => ({
+              id: `${item.id}-${userId}`,
+              userId,
+              type: item.type,
+              date: normalizeToISO(item.date) || item.date,
+              store: item.store,
+              shelfId: `${item.shelfId}-${userId}`,
+              shelfCode: item.shelfCode,
+              productName: item.productName,
+              quantity: item.quantity,
+              unit: normalizeUnitDisplay(item.unit),
+              personName: item.personName || null,
+              remarks: item.remarks || null,
+              createdAt: item.createdAt ? new Date(item.createdAt) : new Date(),
+            }));
+            if (entriesToInsert.length > 0) {
+              await db.insert(storeEntries).values(entriesToInsert).onConflictDoNothing();
+            }
+          }
 
-      // Migrate legacy sample shelves (A-01..A-04, B-01..B-04) & store names in existing Cloud SQL workspaces
-      const existingShelves = await db
-        .select()
-        .from(storeShelves)
-        .where(eq(storeShelves.userId, userId));
-
-      const legacyDefaultIds = new Set([
-        `sh-a1-${userId}`,
-        `sh-a2-${userId}`,
-        `sh-a3-${userId}`,
-        `sh-a4-${userId}`,
-        `sh-b1-${userId}`,
-        `sh-b2-${userId}`,
-        `sh-b3-${userId}`,
-        `sh-b4-${userId}`,
-        "sh-a1",
-        "sh-a2",
-        "sh-a3",
-        "sh-a4",
-        "sh-b1",
-        "sh-b2",
-        "sh-b3",
-        "sh-b4",
-      ]);
-
-      const legacySampleShelvesToReplace = existingShelves.filter(
-        (s) => legacyDefaultIds.has(s.id) && /^(A|B)-0[1-4]\b/.test(s.code)
-      );
-
-      const storeNameFixes = existingShelves.filter((s) => normalizeStoreName(s.store) !== s.store);
-      if (storeNameFixes.length > 0) {
-        for (const s of storeNameFixes) {
           await db
-            .update(storeShelves)
-            .set({ store: normalizeStoreName(s.store) })
-            .where(eq(storeShelves.id, s.id));
+            .update(users)
+            .set({ isStoreSeeded: true })
+            .where(eq(users.id, userId));
         }
-        await db
-          .update(storeEntries)
-          .set({ store: "Repairing / Sizing" })
-          .where(and(eq(storeEntries.userId, userId), inArray(storeEntries.store, ["Store C", "Store 3"])));
-        await db
-          .update(storeEntries)
-          .set({ store: "order-placed" })
-          .where(
-            and(
-              eq(storeEntries.userId, userId),
-              inArray(storeEntries.store, ["other-placed-items", "Other Placed Items"])
-            )
+
+        if (existingShelves.length > 0) {
+          // Migrate legacy sample shelves (A-01..A-04, B-01..B-04) & store names in existing Cloud SQL workspaces
+          const legacyDefaultIds = new Set([
+            `sh-a1-${userId}`,
+            `sh-a2-${userId}`,
+            `sh-a3-${userId}`,
+            `sh-a4-${userId}`,
+            `sh-b1-${userId}`,
+            `sh-b2-${userId}`,
+            `sh-b3-${userId}`,
+            `sh-b4-${userId}`,
+            "sh-a1",
+            "sh-a2",
+            "sh-a3",
+            "sh-a4",
+            "sh-b1",
+            "sh-b2",
+            "sh-b3",
+            "sh-b4",
+          ]);
+
+          const legacySampleShelvesToReplace = existingShelves.filter(
+            (s) => legacyDefaultIds.has(s.id) && /^(A|B)-0[1-4]\b/.test(s.code)
           );
-      }
 
-      if (legacySampleShelvesToReplace.length > 0) {
-        const replaceIds = legacySampleShelvesToReplace.map((s) => s.id);
-        await db.transaction(async (tx) => {
-          await tx
-            .delete(storeShelves)
-            .where(and(eq(storeShelves.userId, userId), inArray(storeShelves.id, replaceIds)));
-
-          const existingIdsAfterDelete = new Set(
-            existingShelves.filter((s) => !replaceIds.includes(s.id)).map((s) => s.id)
-          );
-
-          const missingDefaults = INITIAL_DEFAULT_SHELVES.filter(
-            (s) => !existingIdsAfterDelete.has(`${s.id}-${userId}`)
-          ).map((s) => ({
-            id: `${s.id}-${userId}`,
-            userId,
-            store: s.store,
-            code: s.code,
-            description: s.description || null,
-            createdAt: s.createdAt ? new Date(s.createdAt) : new Date(),
-          }));
-
-          if (missingDefaults.length > 0) {
-            await tx.insert(storeShelves).values(missingDefaults).onConflictDoNothing();
+          const storeNameFixes = existingShelves.filter((s) => normalizeStoreName(s.store) !== s.store);
+          if (storeNameFixes.length > 0) {
+            for (const s of storeNameFixes) {
+              await db
+                .update(storeShelves)
+                .set({ store: normalizeStoreName(s.store) })
+                .where(eq(storeShelves.id, s.id));
+            }
+            await db
+              .update(storeEntries)
+              .set({ store: "Repairing / Sizing" })
+              .where(and(eq(storeEntries.userId, userId), inArray(storeEntries.store, ["Store C", "Store 3"])));
+            await db
+              .update(storeEntries)
+              .set({ store: "order-placed" })
+              .where(
+                and(
+                  eq(storeEntries.userId, userId),
+                  inArray(storeEntries.store, ["other-placed-items", "Other Placed Items"])
+                )
+              );
           }
-        });
+
+          if (legacySampleShelvesToReplace.length > 0) {
+            const replaceIds = legacySampleShelvesToReplace.map((s) => s.id);
+            await db.transaction(async (tx) => {
+              await tx
+                .delete(storeShelves)
+                .where(and(eq(storeShelves.userId, userId), inArray(storeShelves.id, replaceIds)));
+
+              const existingIdsAfterDelete = new Set(
+                existingShelves.filter((s) => !replaceIds.includes(s.id)).map((s) => s.id)
+              );
+
+              const missingDefaults = INITIAL_DEFAULT_SHELVES.filter(
+                (s) => !existingIdsAfterDelete.has(`${s.id}-${userId}`)
+              ).map((s) => ({
+                id: `${s.id}-${userId}`,
+                userId,
+                store: s.store,
+                code: s.code,
+                description: s.description || null,
+                createdAt: s.createdAt ? new Date(s.createdAt) : new Date(),
+              }));
+
+              if (missingDefaults.length > 0) {
+                await tx.insert(storeShelves).values(missingDefaults).onConflictDoNothing();
+              }
+            });
+          }
+        }
+      } catch (error) {
+        console.error("Error during Store Room seed check:", error);
+      } finally {
+        storeSeedLocks.delete(userId);
       }
-    } catch (error) {
-      console.error("Error during Store Room seed check:", error);
-    }
+    })();
+
+    storeSeedLocks.set(userId, run);
+    return run;
   };
 
   // API Route - Get current workspace info
