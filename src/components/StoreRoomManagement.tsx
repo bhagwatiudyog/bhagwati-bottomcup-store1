@@ -65,15 +65,27 @@ function loadLocalShelves(): Shelf[] {
           ...s,
           store: normalizeStoreName(s.store),
         }));
-        if (
-          !normalized.some((s) => s.store === "other-placed-items") &&
-          !localStorage.getItem("bu_store_added_other_placed_v1")
-        ) {
-          const otherDefaults = INITIAL_DEFAULT_SHELVES.filter(
-            (s) => s.store === "other-placed-items" && !normalized.some((ex) => ex.id === s.id)
-          );
-          localStorage.setItem("bu_store_added_other_placed_v1", "true");
-          return [...normalized, ...otherDefaults];
+        if (!localStorage.getItem("bu_store_shelves_layout_v5")) {
+          const oldDefaultIds = new Set([
+            "sh-a1",
+            "sh-a2",
+            "sh-a3",
+            "sh-a4",
+            "sh-b1",
+            "sh-b2",
+            "sh-b3",
+            "sh-b4",
+          ]);
+          const customOrKept = normalized.filter((s) => !oldDefaultIds.has(s.id));
+          const merged = [
+            ...INITIAL_DEFAULT_SHELVES.filter(
+              (def) => !customOrKept.some((existing) => existing.id === def.id)
+            ),
+            ...customOrKept,
+          ];
+          localStorage.setItem("bu_store_shelves_layout_v5", "true");
+          localStorage.setItem(STORAGE_KEY_SHELVES, JSON.stringify(merged));
+          return merged;
         }
         return normalized;
       }
@@ -81,6 +93,7 @@ function loadLocalShelves(): Shelf[] {
   } catch (e) {
     console.error("Failed to load shelves from localStorage:", e);
   }
+  localStorage.setItem("bu_store_shelves_layout_v5", "true");
   localStorage.setItem(STORAGE_KEY_SHELVES, JSON.stringify(INITIAL_DEFAULT_SHELVES));
   return INITIAL_DEFAULT_SHELVES;
 }
@@ -445,7 +458,7 @@ export function StoreRoomManagement({
     createBlankRow("Store A"),
     createBlankRow("Store B"),
     createBlankRow("Repairing / Sizing"),
-    createBlankRow("other-placed-items"),
+    createBlankRow("order-placed"),
   ]);
 
   // Keep empty shelfId synchronized when Cloud SQL shelves finish loading
@@ -581,7 +594,7 @@ export function StoreRoomManagement({
           createBlankRow("Store A"),
           createBlankRow("Store B"),
           createBlankRow("Repairing / Sizing"),
-          createBlankRow("other-placed-items"),
+          createBlankRow("order-placed"),
         ]);
         showToast(
           `Saved ${savedEntries.length} ${entryMode === "inward" ? "Inward (+)" : "Outward (-)"} entries to Cloud SQL!`,
@@ -599,7 +612,7 @@ export function StoreRoomManagement({
         createBlankRow("Store A"),
         createBlankRow("Store B"),
         createBlankRow("Repairing / Sizing"),
-        createBlankRow("other-placed-items"),
+        createBlankRow("order-placed"),
       ]);
       showToast(
         `Saved ${validRows.length} ${entryMode === "inward" ? "Inward (+)" : "Outward (-)"} entries locally!`,

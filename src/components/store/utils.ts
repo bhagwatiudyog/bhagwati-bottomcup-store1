@@ -85,12 +85,16 @@ export const normalizeStoreName = (name: unknown): StoreName => {
   const str = String(name).trim();
   const lower = str.toLowerCase();
   if (
+    lower === "order-placed" ||
+    lower === "order placed" ||
+    lower.includes("order-placed") ||
+    lower.includes("order placed") ||
     lower === "other-placed-items" ||
     lower === "other placed items" ||
     lower.includes("other-placed") ||
     lower.includes("other placed")
   ) {
-    return "other-placed-items";
+    return "order-placed";
   }
   if (
     str === "Store B" ||
@@ -140,25 +144,47 @@ export const formatUnitBreakdown = (
 };
 
 export const INITIAL_DEFAULT_SHELVES: Shelf[] = [
-  // Store A - Raw Materials & Tooling
-  { id: "sh-a1", store: "Store A", code: "A-01 (Raw Sheets & Strips)", description: "Raw material coils and slit sheets", createdAt: "2026-10-01" },
-  { id: "sh-a2", store: "Store A", code: "A-02 (Cutting Dies & Punches)", description: "Tooling dies, punches and cut blades", createdAt: "2026-10-01" },
-  { id: "sh-a3", store: "Store A", code: "A-03 (Press Machine Spares)", description: "Hydraulic valves, seal kits, bearings", createdAt: "2026-10-01" },
-  { id: "sh-a4", store: "Store A", code: "A-04 (Hardware & Fasteners)", description: "Bolts, Allen keys, washers and clamps", createdAt: "2026-10-01" },
-  // Store B - Finished Goods & Packaging
-  { id: "sh-b1", store: "Store B", code: "B-01 (Finished Bottom Cups)", description: "Packed finished bottom cup cartons", createdAt: "2026-10-01" },
-  { id: "sh-b2", store: "Store B", code: "B-02 (Corrugated Boxes)", description: "Outer packing boxes and liners", createdAt: "2026-10-01" },
-  { id: "sh-b3", store: "Store B", code: "B-03 (Strapping & Tape)", description: "BOPP tapes, strapping rolls, shrink wrap", createdAt: "2026-10-01" },
-  { id: "sh-b4", store: "Store B", code: "B-04 (Secondary Scrap)", description: "Collected trimmings and scrap containers", createdAt: "2026-10-01" },
+  // Store A - A1..A16 & AT1..AT6
+  ...Array.from({ length: 16 }, (_, idx) => {
+    const num = idx + 1;
+    return {
+      id: `sh-a${num}`,
+      store: "Store A" as StoreName,
+      code: `A${num}`,
+      description: `Store A Rack A${num}`,
+      createdAt: "2026-10-01",
+    };
+  }),
+  ...Array.from({ length: 6 }, (_, idx) => {
+    const num = idx + 1;
+    return {
+      id: `sh-at${num}`,
+      store: "Store A" as StoreName,
+      code: `AT${num}`,
+      description: `Store A Tooling / AT${num}`,
+      createdAt: "2026-10-01",
+    };
+  }),
+  // Store B - B1..B13
+  ...Array.from({ length: 13 }, (_, idx) => {
+    const num = idx + 1;
+    return {
+      id: `sh-b${num}`,
+      store: "Store B" as StoreName,
+      code: `B${num}`,
+      description: `Store B Cell B${num}`,
+      createdAt: "2026-10-01",
+    };
+  }),
   // Repairing / Sizing (formerly Store C)
   { id: "sh-c1", store: "Repairing / Sizing", code: "C-01 (Lubricants & Oils)", description: "Hydraulic oil ISO 68, gear grease, coolant", createdAt: "2026-10-01" },
   { id: "sh-c2", store: "Repairing / Sizing", code: "C-02 (Electrical & Sensors)", description: "Proximity sensors, relays, wiring looms", createdAt: "2026-10-01" },
   { id: "sh-c3", store: "Repairing / Sizing", code: "C-03 (Safety & PPE)", description: "Kevlar gloves, ear plugs, safety goggles", createdAt: "2026-10-01" },
   { id: "sh-c4", store: "Repairing / Sizing", code: "Tooling Cabinet - Cell 1", description: "Precision taps, cutters, dies and gauges", createdAt: "2026-10-01" },
   { id: "sh-c5", store: "Repairing / Sizing", code: "C-04 (Floor Maintenance Tools)", description: "Wrenches, grease guns, air blowers", createdAt: "2026-10-01" },
-  // other-placed-items
-  { id: "sh-o1", store: "other-placed-items", code: "OP-01 (Floor Zone)", description: "Other placed items and temporary storage", createdAt: "2026-10-01" },
-  { id: "sh-o2", store: "other-placed-items", code: "OP-02 (Overflow Rack)", description: "Ad-hoc spares and uncategorized materials", createdAt: "2026-10-01" },
+  // order-placed
+  { id: "sh-o1", store: "order-placed", code: "OP-01 (Floor Zone)", description: "Order placed & incoming pending store items", createdAt: "2026-10-01" },
+  { id: "sh-o2", store: "order-placed", code: "OP-02 (Overflow Rack)", description: "Order placed overflow & staging rack", createdAt: "2026-10-01" },
 ];
 
 export const INITIAL_DEFAULT_ITEMS: StoreEntry[] = [
@@ -168,7 +194,7 @@ export const INITIAL_DEFAULT_ITEMS: StoreEntry[] = [
     date: "2026-10-20",
     store: "Store A",
     shelfId: "sh-a2",
-    shelfCode: "A-02 (Cutting Dies & Punches)",
+    shelfCode: "A2",
     productName: "Tungsten Carbide Cup Punch Ø 52mm",
     quantity: 4,
     unit: "Pcs",
@@ -182,7 +208,7 @@ export const INITIAL_DEFAULT_ITEMS: StoreEntry[] = [
     date: "2026-10-22",
     store: "Store A",
     shelfId: "sh-a4",
-    shelfCode: "A-04 (Hardware & Fasteners)",
+    shelfCode: "A4",
     productName: "M12 High-Tensile Socket Head Screws",
     quantity: 2,
     unit: "Pcs",
@@ -196,7 +222,7 @@ export const INITIAL_DEFAULT_ITEMS: StoreEntry[] = [
     date: "2026-10-24",
     store: "Store B",
     shelfId: "sh-b1",
-    shelfCode: "B-01 (Finished Bottom Cups)",
+    shelfCode: "B1",
     productName: "Master Pack Finished Bottom Cups",
     quantity: 5,
     unit: "Pcs",
@@ -210,7 +236,7 @@ export const INITIAL_DEFAULT_ITEMS: StoreEntry[] = [
     date: "2026-10-25",
     store: "Store B",
     shelfId: "sh-b2",
-    shelfCode: "B-02 (Corrugated Boxes)",
+    shelfCode: "B2",
     productName: "5-Ply Master Heavy Cartons",
     quantity: 4,
     unit: "Pcs",

@@ -51,7 +51,7 @@ export const storeShelves = pgTable('store_shelves', {
   userId: integer('user_id')
     .references(() => users.id, { onDelete: 'cascade' })
     .notNull(),
-  store: text('store').notNull(), // 'Store A' | 'Store B' | 'Repairing / Sizing' | 'other-placed-items'
+  store: text('store').notNull(), // 'Store A' | 'Store B' | 'Repairing / Sizing' | 'order-placed'
   code: text('code').notNull(),
   description: text('description'),
   createdAt: timestamp('created_at').defaultNow(),
@@ -65,7 +65,7 @@ export const storeEntries = pgTable('store_entries', {
     .notNull(),
   type: text('type').notNull(), // 'inward' | 'outward'
   date: text('date').notNull(), // Format: YYYY-MM-DD
-  store: text('store').notNull(), // 'Store A' | 'Store B' | 'Repairing / Sizing' | 'other-placed-items'
+  store: text('store').notNull(), // 'Store A' | 'Store B' | 'Repairing / Sizing' | 'order-placed'
   shelfId: text('shelf_id').notNull(),
   shelfCode: text('shelf_code').notNull(),
   productName: text('product_name').notNull(),

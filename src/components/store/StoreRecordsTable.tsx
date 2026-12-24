@@ -70,6 +70,11 @@ export function StoreRecordsTable({
   onSwitchToStockView,
   showToast,
 }: StoreRecordsTableProps) {
+  const shelfCodeById = useMemo(
+    () => new Map(shelves.map((s) => [s.id, s.code])),
+    [shelves]
+  );
+
   // Net balance grouped strictly by unit (never sums Pcs + Liters + Kg + MT)
   const filteredNetByUnit = useMemo(() => {
     const byUnit: Record<string, number> = {};
@@ -405,7 +410,7 @@ export function StoreRecordsTable({
                   normalizeToISO(r.date) || r.date,
                   r.type.toUpperCase(),
                   r.store,
-                  r.shelfCode,
+                  shelfCodeById.get(r.shelfId) || r.shelfCode,
                   `"${(r.productName || "").replace(/"/g, '""')}"`,
                   r.quantity,
                   r.unit,
@@ -708,7 +713,7 @@ export function StoreRecordsTable({
                           : "border-slate-700 bg-[#0F1115] text-slate-200"
                       }`}
                     >
-                      {item.shelfCode}
+                      {shelfCodeById.get(item.shelfId) || item.shelfCode}
                     </div>
                   </td>
 
