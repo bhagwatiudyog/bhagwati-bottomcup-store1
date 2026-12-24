@@ -21,54 +21,42 @@ async function startServer() {
   // Body parser middleware
   app.use(express.json({ limit: "5mb" }));
 
-  // Ensure additive schema updates exist on live Cloud SQL deployments
+  // Verify required schema tables and columns exist on live Cloud SQL deployments.
+  // Runtime connections use the restricted SQL_USER role (DML only); DDL is managed
+  // by drizzle-kit push using SQL_ADMIN_USER via src/db/drizzle.config.ts.
   const ensureSchemaReady = async () => {
     if (!process.env.SQL_HOST) return;
+    const requiredColumns = [
+      "users.is_store_seeded",
+      "purchases.commission",
+      "production.raw_consumed",
+      "production.yield_percent",
+      "production.product_spec",
+      "store_shelves.id",
+      "store_entries.id",
+    ];
     try {
-      await db.execute(sql`
-        ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS is_store_seeded boolean NOT NULL DEFAULT false;
+      const result = await db.execute(sql`
+        SELECT table_name, column_name
+        FROM information_schema.columns
+        WHERE table_schema = 'public';
       `);
-      await db.execute(sql`
-        ALTER TABLE purchases
-        ADD COLUMN IF NOT EXISTS commission double precision;
-      `);
-      await db.execute(sql`
-        ALTER TABLE production
-        ADD COLUMN IF NOT EXISTS raw_consumed double precision,
-        ADD COLUMN IF NOT EXISTS yield_percent double precision,
-        ADD COLUMN IF NOT EXISTS product_spec text;
-      `);
-      await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS store_shelves (
-          id text PRIMARY KEY,
-          user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          store text NOT NULL,
-          code text NOT NULL,
-          description text,
-          created_at timestamp DEFAULT now()
+      const rows = (result as unknown as { rows?: Array<{ table_name: string; column_name: string }> }).rows ?? [];
+      const existing = new Set(rows.map((r) => `${r.table_name}.${r.column_name}`));
+      const missing = requiredColumns.filter((col) => !existing.has(col));
+
+      if (missing.length > 0) {
+        console.warn(
+          `Cloud SQL schema is missing expected columns (${missing.join(", ")}). Run drizzle-kit push with SQL_ADMIN_USER to apply migrations.`
         );
-      `);
-      await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS store_entries (
-          id text PRIMARY KEY,
-          user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          type text NOT NULL,
-          date text NOT NULL,
-          store text NOT NULL,
-          shelf_id text NOT NULL,
-          shelf_code text NOT NULL,
-          product_name text NOT NULL,
-          quantity double precision NOT NULL,
-          unit text NOT NULL,
-          person_name text,
-          remarks text,
-          created_at timestamp DEFAULT now()
-        );
-      `);
-      console.log("Cloud SQL schema verified/updated.");
+      } else {
+        console.log("Cloud SQL schema verified.");
+      }
     } catch (err) {
-      console.warn("Schema auto-migration check skipped/failed:", err);
+      console.warn(
+        "Cloud SQL schema verification skipped:",
+        err instanceof Error ? err.message : String(err)
+      );
     }
   };
   await ensureSchemaReady();
