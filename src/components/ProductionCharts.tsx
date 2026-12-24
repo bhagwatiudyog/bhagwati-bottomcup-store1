@@ -25,7 +25,7 @@ export default function ProductionCharts({ logs }: ProductionChartsProps) {
     );
   }
 
-  const chronologicalLogs = [...logs].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const chronologicalLogs = [...logs].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   const recentLogs = chronologicalLogs.slice(-10);
 
   const maxVal = Math.max(

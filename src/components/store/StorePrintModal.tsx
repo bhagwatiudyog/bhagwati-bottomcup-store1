@@ -42,6 +42,7 @@ export function StorePrintModal({
           __html: `
             @media print {
               #app-root-container > header,
+              #app-root-container > footer,
               #app-root-container > div:first-child,
               #bhagwati-store-room-root > *:not(.print-modal-container),
               .print-controls-bar,

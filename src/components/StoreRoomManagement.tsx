@@ -631,29 +631,39 @@ export function StoreRoomManagement({
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
-  const filteredRecords = useMemo(() => {
-    return items.filter((item) => {
-      if (filterStore !== "all" && item.store !== filterStore) return false;
-      if (filterShelf !== "all" && item.shelfId !== filterShelf) return false;
-      if (filterType !== "all" && item.type !== filterType) return false;
-      const itemIso = normalizeToISO(item.date);
-      if (fromDate && itemIso && itemIso < fromDate) return false;
-      if (toDate && itemIso && itemIso > toDate) return false;
+  const shelfCodeById = useMemo(() => new Map(shelves.map((s) => [s.id, s.code])), [shelves]);
 
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesName = item.productName.toLowerCase().includes(q);
-        const matchesRemarks = item.remarks ? item.remarks.toLowerCase().includes(q) : false;
-        const matchesPerson = item.personName ? item.personName.toLowerCase().includes(q) : false;
-        const matchesShelf = item.shelfCode.toLowerCase().includes(q);
-        const matchesUnit = item.unit.toLowerCase().includes(q);
-        if (!matchesName && !matchesRemarks && !matchesPerson && !matchesShelf && !matchesUnit) {
-          return false;
+  const filteredRecords = useMemo(() => {
+    return items
+      .filter((item) => {
+        if (filterStore !== "all" && item.store !== filterStore) return false;
+        if (filterShelf !== "all" && item.shelfId !== filterShelf) return false;
+        if (filterType !== "all" && item.type !== filterType) return false;
+        const itemIso = normalizeToISO(item.date);
+        if (fromDate && itemIso && itemIso < fromDate) return false;
+        if (toDate && itemIso && itemIso > toDate) return false;
+
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const matchesName = item.productName.toLowerCase().includes(q);
+          const matchesRemarks = item.remarks ? item.remarks.toLowerCase().includes(q) : false;
+          const matchesPerson = item.personName ? item.personName.toLowerCase().includes(q) : false;
+          const resolvedShelfCode = shelfCodeById.get(item.shelfId) || item.shelfCode;
+          const matchesShelf = resolvedShelfCode.toLowerCase().includes(q);
+          const matchesUnit = item.unit.toLowerCase().includes(q);
+          if (!matchesName && !matchesRemarks && !matchesPerson && !matchesShelf && !matchesUnit) {
+            return false;
+          }
         }
-      }
-      return true;
-    });
-  }, [items, filterStore, filterShelf, filterType, fromDate, toDate, searchQuery]);
+        return true;
+      })
+      .sort((a, b) => {
+        const dateA = normalizeToISO(a.date) || a.date;
+        const dateB = normalizeToISO(b.date) || b.date;
+        if (dateB !== dateA) return dateB.localeCompare(dateA);
+        return (b.createdAt || "").localeCompare(a.createdAt || "");
+      });
+  }, [items, shelves, shelfCodeById, filterStore, filterShelf, filterType, fromDate, toDate, searchQuery]);
 
   // -------------------------------------------------------------
   // RECORD & SHELF CRUD HANDLERS (Cloud SQL + localStorage fallback)

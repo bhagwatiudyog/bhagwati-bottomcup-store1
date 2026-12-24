@@ -277,7 +277,7 @@ export function StoreModals({
                       setEditingRecord({
                         ...editingRecord,
                         store: nextStore,
-                        shelfId: firstShelf ? firstShelf.id : editingRecord.shelfId,
+                        shelfId: firstShelf ? firstShelf.id : "",
                         shelfCode: firstShelf ? firstShelf.code : `${nextStore} - General`,
                       });
                     }}
@@ -526,7 +526,11 @@ export function StoreModals({
                 Qty: <span className="text-amber-700 font-bold">{recordToDelete.quantity} {recordToDelete.unit}</span> ({recordToDelete.type})
               </div>
               <div>
-                Location: <span className="text-indigo-700">{recordToDelete.store} &bull; {recordToDelete.shelfCode}</span>
+                Location:{" "}
+                <span className="text-indigo-700">
+                  {recordToDelete.store} &bull;{" "}
+                  {shelves.find((s) => s.id === recordToDelete.shelfId)?.code || recordToDelete.shelfCode}
+                </span>
               </div>
             </div>
 

@@ -4,20 +4,43 @@ import { eq, and } from 'drizzle-orm';
 
 export async function getOrCreateUser(uid: string, email: string) {
   try {
-    const result = await db.insert(users)
-      .values({
-        uid,
-        email,
-      })
-      .onConflictDoUpdate({
-        target: users.uid,
-        set: {
-          email,
-        },
-      })
-      .returning();
+    const normalizedEmail = email.toLowerCase().trim();
+    let user: typeof users.$inferSelect | undefined;
 
-    const user = result[0];
+    // If a placeholder owner row was pre-created by a team member login, claim it
+    if (normalizedEmail === 'bhagwatiudyog1@gmail.com') {
+      const placeholder = await db
+        .select()
+        .from(users)
+        .where(eq(users.uid, 'owner-bhagwatiudyog1-uid'))
+        .limit(1);
+
+      if (placeholder.length > 0) {
+        const claimed = await db
+          .update(users)
+          .set({ uid, email: normalizedEmail })
+          .where(eq(users.id, placeholder[0].id))
+          .returning();
+        user = claimed[0];
+      }
+    }
+
+    if (!user) {
+      const result = await db.insert(users)
+        .values({
+          uid,
+          email,
+        })
+        .onConflictDoUpdate({
+          target: users.uid,
+          set: {
+            email,
+          },
+        })
+        .returning();
+
+      user = result[0];
+    }
 
     // Auto-seed team members for bhagwatiudyog1@gmail.com
     if (email.toLowerCase().trim() === 'bhagwatiudyog1@gmail.com') {

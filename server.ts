@@ -377,19 +377,23 @@ async function startServer() {
       }
 
       const { id, date, quantity, supplier, costPerTon, commission, notes, status } = req.body;
+      const qtyNum = Number(quantity);
+      const commNum = Number(commission);
       if (
         !id ||
         !date ||
-        quantity === undefined ||
+        isNaN(qtyNum) ||
+        qtyNum <= 0 ||
         !supplier ||
+        !String(supplier).trim() ||
         commission === undefined ||
         commission === null ||
         commission === "" ||
-        isNaN(Number(commission)) ||
-        Number(commission) < 0
+        isNaN(commNum) ||
+        commNum < 0
       ) {
         return res.status(400).json({
-          error: "Missing required fields for purchase log (date, quantity, supplier, commission + freight)",
+          error: "Missing or invalid required fields for purchase log (date, positive quantity, supplier, commission + freight)",
         });
       }
 
@@ -417,6 +421,26 @@ async function startServer() {
 
       const { id } = req.params;
       const { date, quantity, supplier, costPerTon, commission, notes, status } = req.body;
+
+      if (quantity !== undefined && (isNaN(Number(quantity)) || Number(quantity) <= 0)) {
+        return res.status(400).json({ error: "Purchase quantity must be a positive number" });
+      }
+      if (
+        commission !== undefined &&
+        commission !== null &&
+        commission !== "" &&
+        (isNaN(Number(commission)) || Number(commission) < 0)
+      ) {
+        return res.status(400).json({ error: "Commission + freight must be 0 or greater" });
+      }
+      if (
+        costPerTon !== undefined &&
+        costPerTon !== null &&
+        costPerTon !== "" &&
+        (isNaN(Number(costPerTon)) || Number(costPerTon) < 0)
+      ) {
+        return res.status(400).json({ error: "Rate per MT cannot be negative" });
+      }
 
       const updatedRecord = await db
         .update(purchases)
@@ -512,8 +536,21 @@ async function startServer() {
       }
 
       const { id, date, line1, line2, line3, rawConsumed, yieldPercent, productSpec, notes } = req.body;
-      if (!id || !date || line1 === undefined || line2 === undefined || line3 === undefined) {
-        return res.status(400).json({ error: "Missing required fields for production log" });
+      const l1 = Number(line1);
+      const l2 = Number(line2);
+      const l3 = Number(line3);
+      if (
+        !id ||
+        !date ||
+        isNaN(l1) ||
+        isNaN(l2) ||
+        isNaN(l3) ||
+        l1 < 0 ||
+        l2 < 0 ||
+        l3 < 0 ||
+        l1 + l2 + l3 <= 0
+      ) {
+        return res.status(400).json({ error: "Production log requires a date and positive output across lines" });
       }
 
       const newRecord = await db
@@ -864,6 +901,13 @@ async function startServer() {
 
       const { id } = req.params;
       const { type, date, store, shelfId, shelfCode, productName, quantity, unit, personName, remarks } = req.body;
+
+      if (productName !== undefined && !String(productName).trim()) {
+        return res.status(400).json({ error: "Product name cannot be empty" });
+      }
+      if (quantity !== undefined && (isNaN(Number(quantity)) || Number(quantity) <= 0)) {
+        return res.status(400).json({ error: "Quantity must be a positive number" });
+      }
 
       const updated = await db
         .update(storeEntries)

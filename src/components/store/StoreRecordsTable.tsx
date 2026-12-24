@@ -17,7 +17,8 @@ import {
   User,
 } from "lucide-react";
 import { STORE_NAMES, Shelf, StoreEntry, StoreSummaryMetrics } from "./types";
-import { formatUnitBreakdown, normalizeToISO, normalizeUnitDisplay } from "./utils";
+import { formatQty, formatUnitBreakdown, normalizeToISO, normalizeUnitDisplay } from "./utils";
+import { formatLocalISO } from "../../utils/production";
 
 interface StoreRecordsTableProps {
   isLight: boolean;
@@ -376,8 +377,8 @@ export function StoreRecordsTable({
               type="button"
               onClick={() => {
                 const now = new Date();
-                const toStr = now.toISOString().split("T")[0];
-                const past = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+                const toStr = formatLocalISO(now);
+                const past = formatLocalISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3));
                 setFromDate(past);
                 setToDate(toStr);
                 showToast("Filtered by last 3 days register entries.", "info");
@@ -418,14 +419,16 @@ export function StoreRecordsTable({
                   `"${(r.remarks || "").replace(/"/g, '""')}"`,
                   r.createdAt || "",
                 ]);
-                const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-                const encodedUri = encodeURI(csvContent);
+                const csvContent = [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+                const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
                 const link = document.createElement("a");
-                link.setAttribute("href", encodedUri);
-                link.setAttribute("download", `bhagwati_store_ledger_${new Date().toISOString().slice(0, 10)}.csv`);
+                link.setAttribute("href", url);
+                link.setAttribute("download", `bhagwati_store_ledger_${formatLocalISO(new Date())}.csv`);
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
+                URL.revokeObjectURL(url);
               }}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-2xs transition-all cursor-pointer"
             >
@@ -735,7 +738,7 @@ export function StoreRecordsTable({
                           : "text-amber-400"
                       }
                     >
-                      {item.type === "inward" ? "+" : "-"} {item.quantity}{" "}
+                      {item.type === "inward" ? "+" : "-"} {formatQty(item.quantity)}{" "}
                       <span className="text-[10px] text-slate-500 font-normal uppercase">{item.unit}</span>
                     </span>
                   </td>

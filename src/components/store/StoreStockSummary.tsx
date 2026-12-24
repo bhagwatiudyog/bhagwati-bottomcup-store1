@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Boxes, Search, Building2, Layers, AlertTriangle, CheckCircle2, X, ExternalLink } from "lucide-react";
 import { STORE_NAMES, Shelf, StockBalanceRow, StoreName } from "./types";
-import { formatUnitBreakdown } from "./utils";
+import { formatQty, formatUnitBreakdown } from "./utils";
 
 interface StoreStockSummaryProps {
   isLight: boolean;
@@ -316,14 +316,14 @@ export function StoreStockSummary({
                       isLight ? "text-emerald-700" : "text-emerald-400"
                     }`}
                   >
-                    +{row.totalInward} <span className="text-[10px] text-slate-400">{row.unit}</span>
+                    +{formatQty(row.totalInward)} <span className="text-[10px] text-slate-400">{row.unit}</span>
                   </td>
                   <td
                     className={`py-3 px-3 text-right font-mono font-semibold whitespace-nowrap ${
                       isLight ? "text-amber-700" : "text-amber-400"
                     }`}
                   >
-                    -{row.totalOutward} <span className="text-[10px] text-slate-400">{row.unit}</span>
+                    -{formatQty(row.totalOutward)} <span className="text-[10px] text-slate-400">{row.unit}</span>
                   </td>
                   <td className="py-3 px-3 text-right font-mono font-black whitespace-nowrap">
                     <span
@@ -337,7 +337,7 @@ export function StoreStockSummary({
                           : "text-rose-400"
                       }
                     >
-                      {row.balance}{" "}
+                      {formatQty(row.balance)}{" "}
                       <span className="text-[10px] font-normal uppercase text-slate-500">
                         {row.unit}
                       </span>

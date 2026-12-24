@@ -10,7 +10,7 @@ import {
   Printer,
 } from "lucide-react";
 import { STORE_NAMES, Shelf, SpreadsheetRow, StoreName } from "./types";
-import { STANDARD_UNITS, normalizeDateInput } from "./utils";
+import { STANDARD_UNITS, formatQty, normalizeDateInput } from "./utils";
 
 interface StoreEntriesGridProps {
   isLight: boolean;
@@ -326,7 +326,7 @@ export function StoreEntriesGrid({
                                 : "text-emerald-700"
                             }`}
                           >
-                            {stockCheck.available.toLocaleString()} {row.unit}
+                            {formatQty(stockCheck.available)} {row.unit}
                           </span>
                         </div>
                       )}
@@ -356,7 +356,7 @@ export function StoreEntriesGrid({
                       />
                       {stockCheck?.isExceeded && (
                         <span className="text-[10px] text-rose-600 font-mono font-bold block mt-1">
-                          Exceeds balance ({stockCheck.available})
+                          Exceeds balance ({formatQty(stockCheck.available)})
                         </span>
                       )}
                     </div>

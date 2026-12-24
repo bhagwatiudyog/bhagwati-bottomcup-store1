@@ -77,10 +77,11 @@ export default function LogsTable({
   };
 
   // Sorted & Filtered logs (newest first)
+  const normalizedPartyFilter = partyFilter?.trim().toLowerCase() || "";
   const sortedPurchases = [...purchases]
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
     .filter((p) => {
-      if (partyFilter && (p.supplier?.trim() || "Standard") !== partyFilter) {
+      if (normalizedPartyFilter && (p.supplier?.trim() || "Standard").toLowerCase() !== normalizedPartyFilter) {
         return false;
       }
       if (!searchTerm) return true;
@@ -94,7 +95,7 @@ export default function LogsTable({
     });
 
   const sortedProduction = [...production]
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
     .filter((prod) => {
       if (!searchTerm) return true;
       const s = searchTerm.toLowerCase();
@@ -523,7 +524,7 @@ export default function LogsTable({
                 if (editingPurchase && onUpdatePurchase) {
                   if (
                     editingPurchase.quantity <= 0 ||
-                    editingPurchase.commission === undefined ||
+                    editingPurchase.commission == null ||
                     isNaN(editingPurchase.commission) ||
                     editingPurchase.commission < 0
                   ) {

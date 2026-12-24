@@ -396,7 +396,7 @@ export default function App() {
       showToast("Access Denied: You have view-only access to this workspace.", "warning");
       return;
     }
-    const tempId = `p-${Date.now()}`;
+    const tempId = `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const purchaseWithId: PurchaseLog = {
       ...newP,
       id: tempId,
@@ -430,7 +430,7 @@ export default function App() {
       showToast("Access Denied: You have view-only access to this workspace.", "warning");
       return;
     }
-    const tempId = `l-${Date.now()}`;
+    const tempId = `l-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const prodWithId: ProductionLog = {
       ...newProd,
       id: tempId,

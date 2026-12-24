@@ -128,6 +128,11 @@ export const normalizeUnitDisplay = (unit?: string): string => {
   return match || clean;
 };
 
+export const formatQty = (val: number): string => {
+  if (!Number.isFinite(val)) return "0";
+  return Number.isInteger(val) ? val.toString() : Number(val.toFixed(3)).toString();
+};
+
 export const formatUnitBreakdown = (
   byUnit: Record<string, number>,
   options?: { signed?: boolean; emptyLabel?: string }
