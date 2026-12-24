@@ -9,7 +9,7 @@ import {
   FileSpreadsheet,
   Printer,
 } from "lucide-react";
-import { Shelf, SpreadsheetRow, StoreName } from "./types";
+import { STORE_NAMES, Shelf, SpreadsheetRow, StoreName } from "./types";
 import { STANDARD_UNITS, normalizeDateInput } from "./utils";
 
 interface StoreEntriesGridProps {
@@ -264,9 +264,11 @@ export function StoreEntriesGrid({
                           : "bg-[#161920] border-slate-700/80 text-white focus:border-amber-500"
                       }`}
                     >
-                      <option value="Store A">Store A</option>
-                      <option value="Store B">Store B</option>
-                      <option value="Store C">Store C</option>
+                      {STORE_NAMES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
                     </select>
                   </td>
 

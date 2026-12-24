@@ -1,4 +1,11 @@
-export type StoreName = "Store A" | "Store B" | "Store C";
+export const STORE_NAMES = [
+  "Store A",
+  "Store B",
+  "Repairing / Sizing",
+  "other-placed-items",
+] as const;
+
+export type StoreName = (typeof STORE_NAMES)[number];
 
 export interface Shelf {
   id: string;

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { formatLocalISO } from "../utils/production";
 import {
+  STORE_NAMES,
   Shelf,
   SpreadsheetRow,
   StockBalanceRow,
@@ -60,10 +61,21 @@ function loadLocalShelves(): Shelf[] {
     if (stored && migrated) {
       const parsed = JSON.parse(stored);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((s: Shelf) => ({
+        const normalized = parsed.map((s: Shelf) => ({
           ...s,
           store: normalizeStoreName(s.store),
         }));
+        if (
+          !normalized.some((s) => s.store === "other-placed-items") &&
+          !localStorage.getItem("bu_store_added_other_placed_v1")
+        ) {
+          const otherDefaults = INITIAL_DEFAULT_SHELVES.filter(
+            (s) => s.store === "other-placed-items" && !normalized.some((ex) => ex.id === s.id)
+          );
+          localStorage.setItem("bu_store_added_other_placed_v1", "true");
+          return [...normalized, ...otherDefaults];
+        }
+        return normalized;
       }
     }
   } catch (e) {
@@ -336,14 +348,15 @@ export function StoreRoomManagement({
 
   const summaryMetrics: StoreSummaryMetrics = useMemo(() => {
     const unitBalances: Record<string, number> = {};
-    const storeStats: StoreSummaryMetrics["storeStats"] = {
-      "Store A": { recordCount: 0, activeSkus: 0, unitBalances: {} },
-      "Store B": { recordCount: 0, activeSkus: 0, unitBalances: {} },
-      "Store C": { recordCount: 0, activeSkus: 0, unitBalances: {} },
-    };
+    const storeStats = STORE_NAMES.reduce((acc, storeName) => {
+      acc[storeName] = { recordCount: 0, activeSkus: 0, unitBalances: {} };
+      return acc;
+    }, {} as StoreSummaryMetrics["storeStats"]);
 
     for (const item of items) {
-      storeStats[item.store].recordCount += 1;
+      if (storeStats[item.store]) {
+        storeStats[item.store].recordCount += 1;
+      }
     }
 
     let activeSkusCount = 0;
@@ -431,7 +444,8 @@ export function StoreRoomManagement({
   const [spreadsheetRows, setSpreadsheetRows] = useState<SpreadsheetRow[]>(() => [
     createBlankRow("Store A"),
     createBlankRow("Store B"),
-    createBlankRow("Store C"),
+    createBlankRow("Repairing / Sizing"),
+    createBlankRow("other-placed-items"),
   ]);
 
   // Keep empty shelfId synchronized when Cloud SQL shelves finish loading
@@ -563,7 +577,12 @@ export function StoreRoomManagement({
             }))
           : validRows;
         setItems((prev) => [...savedEntries, ...prev]);
-        setSpreadsheetRows([createBlankRow("Store A"), createBlankRow("Store B"), createBlankRow("Store C")]);
+        setSpreadsheetRows([
+          createBlankRow("Store A"),
+          createBlankRow("Store B"),
+          createBlankRow("Repairing / Sizing"),
+          createBlankRow("other-placed-items"),
+        ]);
         showToast(
           `Saved ${savedEntries.length} ${entryMode === "inward" ? "Inward (+)" : "Outward (-)"} entries to Cloud SQL!`,
           "success"
@@ -576,7 +595,12 @@ export function StoreRoomManagement({
       }
     } else {
       setItems((prev) => [...validRows, ...prev]);
-      setSpreadsheetRows([createBlankRow("Store A"), createBlankRow("Store B"), createBlankRow("Store C")]);
+      setSpreadsheetRows([
+        createBlankRow("Store A"),
+        createBlankRow("Store B"),
+        createBlankRow("Repairing / Sizing"),
+        createBlankRow("other-placed-items"),
+      ]);
       showToast(
         `Saved ${validRows.length} ${entryMode === "inward" ? "Inward (+)" : "Outward (-)"} entries locally!`,
         "success"
@@ -824,7 +848,7 @@ export function StoreRoomManagement({
       localStorage.setItem(STORAGE_KEY_ITEMS, JSON.stringify(INITIAL_DEFAULT_ITEMS));
       setShowResetStoreModal(false);
       setShowBackupModal(false);
-      showToast("Store Room reset to clean factory defaults (Store A, Store B, Store C)!", "success");
+      showToast("Store Room reset to clean factory defaults!", "success");
     }
   };
 

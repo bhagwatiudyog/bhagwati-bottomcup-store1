@@ -1,4 +1,5 @@
 import { Printer, FileSpreadsheet, X } from "lucide-react";
+import { STORE_NAMES } from "./types";
 import { formatToDDMMYY } from "./utils";
 
 interface StorePrintModalProps {
@@ -205,10 +206,12 @@ export function StorePrintModal({
                     : "bg-[#161920] border-slate-700 text-white"
                 }`}
               >
-                <option value="All Stores">All Stores (Store A, Store B, Store C)</option>
-                <option value="Store A">Store A</option>
-                <option value="Store B">Store B</option>
-                <option value="Store C">Store C</option>
+                <option value="All Stores">All Stores</option>
+                {STORE_NAMES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
               </select>
             </div>
 

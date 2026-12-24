@@ -179,7 +179,7 @@ export function StoreBackupModal({
                         </button>
                       </div>
                       <p className="text-[10px] text-slate-500 font-mono">
-                        Reset safely restores default Store A, Store B, Store C test records or clears logged entries without affecting Bottom Cup data.
+                        Reset safely restores default Store Room test records or clears logged entries without affecting Bottom Cup data.
                       </p>
                     </div>
                   </>
@@ -217,7 +217,7 @@ export function StoreBackupModal({
                   Reset Store Room Data?
                 </h4>
                 <p className={`text-xs mt-0.5 ${isLight ? "text-slate-500" : "text-slate-400"}`}>
-                  Restore clean benchmark shelves and items across Store A, Store B, Store C.
+                  Restore clean benchmark shelves and items across all 4 stores.
                 </p>
               </div>
             </div>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Boxes, Search, Building2, Layers, AlertTriangle, CheckCircle2, X, ExternalLink } from "lucide-react";
-import { Shelf, StockBalanceRow, StoreName } from "./types";
+import { STORE_NAMES, Shelf, StockBalanceRow, StoreName } from "./types";
 import { formatUnitBreakdown } from "./utils";
 
 interface StoreStockSummaryProps {
@@ -148,10 +148,12 @@ export function StoreStockSummary({
                   : "bg-[#0F1115] border-slate-700 text-white"
               }`}
             >
-              <option value="all">All Stores (Store A, Store B, Store C)</option>
-              <option value="Store A">Store A</option>
-              <option value="Store B">Store B</option>
-              <option value="Store C">Store C</option>
+              <option value="all">All Stores ({STORE_NAMES.length})</option>
+              {STORE_NAMES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -282,7 +284,9 @@ export function StoreStockSummary({
                           ? "bg-blue-50 text-blue-700 border-blue-300"
                           : row.store === "Store B"
                           ? "bg-amber-50 text-amber-800 border-amber-300"
-                          : "bg-emerald-50 text-emerald-700 border-emerald-300"
+                          : row.store === "Repairing / Sizing"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-300"
+                          : "bg-indigo-50 text-indigo-700 border-indigo-300"
                       }`}
                     >
                       {row.store}

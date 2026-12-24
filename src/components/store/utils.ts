@@ -83,23 +83,36 @@ export const normalizeToISO = (dateStr?: string): string => {
 export const normalizeStoreName = (name: unknown): StoreName => {
   if (!name) return "Store A";
   const str = String(name).trim();
+  const lower = str.toLowerCase();
+  if (
+    lower === "other-placed-items" ||
+    lower === "other placed items" ||
+    lower.includes("other-placed") ||
+    lower.includes("other placed")
+  ) {
+    return "other-placed-items";
+  }
   if (
     str === "Store B" ||
     str === "Store 2" ||
     str.includes("Store B") ||
-    str.toLowerCase().includes("finished")
+    lower.includes("finished")
   ) {
     return "Store B";
   }
   if (
+    str === "Repairing / Sizing" ||
     str === "Store C" ||
     str === "Store 3" ||
     str.includes("Store C") ||
-    str.toLowerCase().includes("maintenance") ||
-    str.toLowerCase().includes("spares") ||
-    str.toLowerCase().includes("oils")
+    lower.includes("repairing") ||
+    lower.includes("reparing") ||
+    lower.includes("sizing") ||
+    lower.includes("maintenance") ||
+    lower.includes("spares") ||
+    lower.includes("oils")
   ) {
-    return "Store C";
+    return "Repairing / Sizing";
   }
   return "Store A";
 };
@@ -137,12 +150,15 @@ export const INITIAL_DEFAULT_SHELVES: Shelf[] = [
   { id: "sh-b2", store: "Store B", code: "B-02 (Corrugated Boxes)", description: "Outer packing boxes and liners", createdAt: "2026-10-01" },
   { id: "sh-b3", store: "Store B", code: "B-03 (Strapping & Tape)", description: "BOPP tapes, strapping rolls, shrink wrap", createdAt: "2026-10-01" },
   { id: "sh-b4", store: "Store B", code: "B-04 (Secondary Scrap)", description: "Collected trimmings and scrap containers", createdAt: "2026-10-01" },
-  // Store C - Maintenance, Oils & Tooling Cabinets
-  { id: "sh-c1", store: "Store C", code: "C-01 (Lubricants & Oils)", description: "Hydraulic oil ISO 68, gear grease, coolant", createdAt: "2026-10-01" },
-  { id: "sh-c2", store: "Store C", code: "C-02 (Electrical & Sensors)", description: "Proximity sensors, relays, wiring looms", createdAt: "2026-10-01" },
-  { id: "sh-c3", store: "Store C", code: "C-03 (Safety & PPE)", description: "Kevlar gloves, ear plugs, safety goggles", createdAt: "2026-10-01" },
-  { id: "sh-c4", store: "Store C", code: "Tooling Cabinet - Cell 1", description: "Precision taps, cutters, dies and gauges", createdAt: "2026-10-01" },
-  { id: "sh-c5", store: "Store C", code: "C-04 (Floor Maintenance Tools)", description: "Wrenches, grease guns, air blowers", createdAt: "2026-10-01" },
+  // Repairing / Sizing (formerly Store C)
+  { id: "sh-c1", store: "Repairing / Sizing", code: "C-01 (Lubricants & Oils)", description: "Hydraulic oil ISO 68, gear grease, coolant", createdAt: "2026-10-01" },
+  { id: "sh-c2", store: "Repairing / Sizing", code: "C-02 (Electrical & Sensors)", description: "Proximity sensors, relays, wiring looms", createdAt: "2026-10-01" },
+  { id: "sh-c3", store: "Repairing / Sizing", code: "C-03 (Safety & PPE)", description: "Kevlar gloves, ear plugs, safety goggles", createdAt: "2026-10-01" },
+  { id: "sh-c4", store: "Repairing / Sizing", code: "Tooling Cabinet - Cell 1", description: "Precision taps, cutters, dies and gauges", createdAt: "2026-10-01" },
+  { id: "sh-c5", store: "Repairing / Sizing", code: "C-04 (Floor Maintenance Tools)", description: "Wrenches, grease guns, air blowers", createdAt: "2026-10-01" },
+  // other-placed-items
+  { id: "sh-o1", store: "other-placed-items", code: "OP-01 (Floor Zone)", description: "Other placed items and temporary storage", createdAt: "2026-10-01" },
+  { id: "sh-o2", store: "other-placed-items", code: "OP-02 (Overflow Rack)", description: "Ad-hoc spares and uncategorized materials", createdAt: "2026-10-01" },
 ];
 
 export const INITIAL_DEFAULT_ITEMS: StoreEntry[] = [
@@ -206,7 +222,7 @@ export const INITIAL_DEFAULT_ITEMS: StoreEntry[] = [
     id: "itm-5",
     type: "inward",
     date: "2026-10-25",
-    store: "Store C",
+    store: "Repairing / Sizing",
     shelfId: "sh-c1",
     shelfCode: "C-01 (Lubricants & Oils)",
     productName: "Shell Tellus S2 MX 68 Hydraulic Oil",
@@ -220,7 +236,7 @@ export const INITIAL_DEFAULT_ITEMS: StoreEntry[] = [
     id: "itm-6",
     type: "inward",
     date: "2026-10-26",
-    store: "Store C",
+    store: "Repairing / Sizing",
     shelfId: "sh-c3",
     shelfCode: "C-03 (Safety & PPE)",
     productName: "Cut-Resistant Kevlar Safety Gloves",
@@ -234,7 +250,7 @@ export const INITIAL_DEFAULT_ITEMS: StoreEntry[] = [
     id: "itm-7",
     type: "outward",
     date: "2026-10-26",
-    store: "Store C",
+    store: "Repairing / Sizing",
     shelfId: "sh-c4",
     shelfCode: "Tooling Cabinet - Cell 1",
     productName: "M16 Spiral Flute Machine Tap",

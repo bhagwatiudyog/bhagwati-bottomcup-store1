@@ -1,6 +1,6 @@
 import React from "react";
 import { FolderPlus, Edit2, Trash2, AlertTriangle, X } from "lucide-react";
-import { Shelf, StoreEntry, StoreName } from "./types";
+import { STORE_NAMES, Shelf, StoreEntry, StoreName } from "./types";
 import { STANDARD_UNITS, normalizeToISO } from "./utils";
 
 interface StoreModalsProps {
@@ -103,9 +103,11 @@ export function StoreModals({
                       : "bg-[#12141A] border-slate-700 text-white focus:border-indigo-500"
                   }`}
                 >
-                  <option value="Store A">Store A</option>
-                  <option value="Store B">Store B</option>
-                  <option value="Store C">Store C</option>
+                  {STORE_NAMES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -285,9 +287,11 @@ export function StoreModals({
                         : "bg-[#12141A] border-slate-700 text-white focus:border-indigo-500"
                     }`}
                   >
-                    <option value="Store A">Store A</option>
-                    <option value="Store B">Store B</option>
-                    <option value="Store C">Store C</option>
+                    {STORE_NAMES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

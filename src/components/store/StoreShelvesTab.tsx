@@ -1,5 +1,5 @@
 import { Layers, FolderPlus, Building2, Trash2 } from "lucide-react";
-import { Shelf, StoreEntry, StoreName } from "./types";
+import { STORE_NAMES, Shelf, StoreEntry, StoreName } from "./types";
 
 interface StoreShelvesTabProps {
   isLight: boolean;
@@ -38,7 +38,7 @@ export function StoreShelvesTab({
             }`}
           >
             <Layers className="w-5 h-5 text-emerald-600" />
-            Physical Shelves Directory &bull; Store A, Store B, Store C
+            Physical Shelves Directory &bull; {STORE_NAMES.join(", ")}
           </h3>
           <p className={`text-xs mt-0.5 ${isLight ? "text-slate-500" : "text-slate-400"}`}>
             Organize factory floor storage bins, racks, and tooling locations.
@@ -57,8 +57,8 @@ export function StoreShelvesTab({
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {(["Store A", "Store B", "Store C"] as StoreName[]).map((st) => {
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+        {STORE_NAMES.map((st) => {
           const storeShelves = shelves.filter((s) => s.store === st);
           const storeItemsCount = items.filter((i) => i.store === st).length;
 
@@ -78,10 +78,12 @@ export function StoreShelvesTab({
                   <Building2
                     className={`w-4 h-4 ${
                       st === "Store A"
-                        ? "text-indigo-600"
+                        ? "text-blue-600"
                         : st === "Store B"
                         ? "text-amber-600"
-                        : "text-emerald-600"
+                        : st === "Repairing / Sizing"
+                        ? "text-emerald-600"
+                        : "text-indigo-600"
                     }`}
                   />
                   <h4 className={`font-bold text-sm ${isLight ? "text-slate-900" : "text-white"}`}>

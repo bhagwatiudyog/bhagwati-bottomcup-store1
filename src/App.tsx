@@ -646,7 +646,7 @@ export default function App() {
               className="w-full flex items-center justify-center gap-2 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold py-2.5 px-4 rounded-xl transition-all text-xs cursor-pointer"
             >
               <Boxes className="w-4 h-4 text-amber-400" />
-              <span>Direct to Store Room (Store A, Store B, Store C)</span>
+              <span>Direct to Store Room (4 Stores)</span>
             </button>
 
             <div className="text-center font-mono text-[9px] text-slate-500 uppercase tracking-widest mt-6 border-t border-slate-800/60 pt-4">

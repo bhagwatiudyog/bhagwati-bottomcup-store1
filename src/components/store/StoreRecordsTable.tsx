@@ -16,7 +16,7 @@ import {
   FileSpreadsheet,
   User,
 } from "lucide-react";
-import { Shelf, StoreEntry, StoreSummaryMetrics } from "./types";
+import { STORE_NAMES, Shelf, StoreEntry, StoreSummaryMetrics } from "./types";
 import { formatUnitBreakdown, normalizeToISO, normalizeUnitDisplay } from "./utils";
 
 interface StoreRecordsTableProps {
@@ -189,7 +189,7 @@ export function StoreRecordsTable({
               <span className="text-[9px] font-mono text-slate-400">Click to filter</span>
             </div>
             <div className="space-y-1.5">
-              {(["Store A", "Store B", "Store C"] as const).map((storeName) => {
+              {STORE_NAMES.map((storeName) => {
                 const stats = summaryMetrics.storeStats[storeName];
                 const unitLabel = formatUnitBreakdown(stats.unitBalances, { emptyLabel: "0" });
                 const isSelected = filterStore === storeName;
@@ -206,11 +206,17 @@ export function StoreRecordsTable({
                       : isLight
                       ? "bg-amber-50/60 hover:bg-amber-100/50 border-amber-200/70 text-amber-900"
                       : "bg-amber-950/20 hover:bg-amber-950/40 border-amber-900/40 text-amber-300"
+                    : storeName === "Repairing / Sizing"
+                    ? isSelected
+                      ? "bg-emerald-100/70 border-emerald-400 text-emerald-950 ring-1 ring-emerald-400"
+                      : isLight
+                      ? "bg-emerald-50/60 hover:bg-emerald-100/50 border-emerald-200/70 text-emerald-900"
+                      : "bg-emerald-950/20 hover:bg-emerald-950/40 border-emerald-900/40 text-emerald-300"
                     : isSelected
-                    ? "bg-emerald-100/70 border-emerald-400 text-emerald-950 ring-1 ring-emerald-400"
+                    ? "bg-indigo-100/70 border-indigo-400 text-indigo-950 ring-1 ring-indigo-400"
                     : isLight
-                    ? "bg-emerald-50/60 hover:bg-emerald-100/50 border-emerald-200/70 text-emerald-900"
-                    : "bg-emerald-950/20 hover:bg-emerald-950/40 border-emerald-900/40 text-emerald-300";
+                    ? "bg-indigo-50/60 hover:bg-indigo-100/50 border-indigo-200/70 text-indigo-900"
+                    : "bg-indigo-950/20 hover:bg-indigo-950/40 border-indigo-900/40 text-indigo-300";
 
                 return (
                   <div
@@ -528,10 +534,12 @@ export function StoreRecordsTable({
                   : "bg-[#0F1115] border-slate-700 text-white"
               }`}
             >
-              <option value="all">All Stores (Store A, Store B, Store C)</option>
-              <option value="Store A">Store A</option>
-              <option value="Store B">Store B</option>
-              <option value="Store C">Store C</option>
+              <option value="all">All Stores ({STORE_NAMES.length})</option>
+              {STORE_NAMES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
             </select>
             <p className="text-[10px] text-slate-400 mt-1 font-mono">Filter by store</p>
           </div>
@@ -683,7 +691,9 @@ export function StoreRecordsTable({
                           ? "bg-blue-50 text-blue-700 border-blue-300"
                           : item.store === "Store B"
                           ? "bg-amber-50 text-amber-800 border-amber-300"
-                          : "bg-emerald-50 text-emerald-700 border-emerald-300"
+                          : item.store === "Repairing / Sizing"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-300"
+                          : "bg-indigo-50 text-indigo-700 border-indigo-300"
                       }`}
                     >
                       {item.store}
