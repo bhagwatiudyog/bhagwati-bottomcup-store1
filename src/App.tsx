@@ -40,7 +40,7 @@ import {
 } from "./utils/production";
 export default function App() {
   // Navigation state (Factory Operations vs Store Room Management vs Purchase & Sales Orders)
-  const [activeTab, setActiveTab] = useState<"operations" | "store-room" | "orders">("operations");
+  const [activeTab, setActiveTab] = useState<"operations" | "store-room" | "orders">("orders");
 
   // Auth state - default supervisor session to true so user always has instant access
   const [user, setUser] = useState<FirebaseUser | null>(null);
@@ -833,6 +833,23 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setActiveTab("orders");
+                setNavHidden(false);
+              }}
+              className={`flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-1 rounded-lg font-semibold text-xs transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === "orders"
+                  ? "bg-white text-slate-950 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <ClipboardList className={`w-3.5 h-3.5 shrink-0 ${activeTab === "orders" ? "text-emerald-600" : ""}`} />
+              <span className="sm:hidden">Orders</span>
+              <span className="hidden sm:inline">PO &amp; Sales</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setActiveTab("operations");
                 setNavHidden(false);
               }}
@@ -862,23 +879,6 @@ export default function App() {
               <Boxes className={`w-3.5 h-3.5 shrink-0 ${activeTab === "store-room" ? "text-amber-600" : ""}`} />
               <span className="sm:hidden">Store</span>
               <span className="hidden sm:inline">Store Room</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("orders");
-                setNavHidden(false);
-              }}
-              className={`flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-1 rounded-lg font-semibold text-xs transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === "orders"
-                  ? "bg-white text-slate-950 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <ClipboardList className={`w-3.5 h-3.5 shrink-0 ${activeTab === "orders" ? "text-emerald-600" : ""}`} />
-              <span className="sm:hidden">Orders</span>
-              <span className="hidden sm:inline">PO &amp; Sales</span>
             </button>
           </div>
 
