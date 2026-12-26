@@ -6,6 +6,7 @@ import { computeOrderProgress, formatINR, formatQty } from "./utils";
 interface OrderFulfillModalProps {
   order: TradeOrder | null;
   canEdit: boolean;
+  knownParties?: string[];
   onClose: () => void;
   onSaveAllocations: (
     order: TradeOrder,
@@ -22,11 +23,14 @@ function getTodayISO(): string {
 export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
   order,
   canEdit,
+  knownParties = [],
   onClose,
   onSaveAllocations,
 }) => {
   const [allocations, setAllocations] = useState<FirmFulfillmentAllocation[]>([]);
+  const [deliveryParty, setDeliveryParty] = useState("");
   const [quantity, setQuantity] = useState("");
+  const [deliveryRate, setDeliveryRate] = useState("");
   const [date, setDate] = useState(getTodayISO());
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -35,11 +39,14 @@ export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
   useEffect(() => {
     if (!order) return;
     setAllocations(order.allocations || []);
+    setDeliveryParty("");
     setDate(getTodayISO());
     setNote("");
     setError(null);
     const prog = computeOrderProgress(order);
     setQuantity(prog.remainingQty > 0 ? String(prog.remainingQty) : "");
+    const itemRate = Number(order.items[0]?.rate) || 0;
+    setDeliveryRate(itemRate > 0 ? String(itemRate) : "");
   }, [order]);
 
   if (!order) return null;
@@ -47,6 +54,7 @@ export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
   const progress = computeOrderProgress({ ...order, allocations });
   const unit = progress.unit || "MT";
   const primaryItem = order.items[0];
+  const orderRate = Number(primaryItem?.rate) || 0;
   const isPurchase = order.orderType === "purchase";
 
   const handleAddDelivery = async (e?: React.FormEvent) => {
@@ -54,19 +62,36 @@ export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
     if (!canEdit) return;
     setError(null);
 
+    const cleanParty = deliveryParty.trim();
+    if (!cleanParty) {
+      setError(
+        isPurchase
+          ? "Please enter the party name from which material is being supplied."
+          : "Please enter the party name to which material is being loaded."
+      );
+      return;
+    }
+
     const numQty = Number(quantity);
     if (!Number.isFinite(numQty) || numQty <= 0) {
       setError("Please enter a delivery quantity greater than 0.");
       return;
     }
 
-    const rate = Number(primaryItem?.rate) || 0;
+    const numRate = deliveryRate.trim() === "" ? orderRate : Number(deliveryRate);
+    if (!Number.isFinite(numRate) || numRate < 0) {
+      setError("Please enter a valid rate.");
+      return;
+    }
+
     const nextEntry: FirmFulfillmentAllocation = {
       id: `del-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       firmId: "shared",
-      firmName: "Delivered",
+      firmName: cleanParty,
+      deliveryParty: cleanParty,
       quantity: numQty,
-      amount: rate > 0 ? Math.round(numQty * rate * 100) / 100 : undefined,
+      rate: numRate,
+      amount: numRate > 0 ? Math.round(numQty * numRate * 100) / 100 : undefined,
       completedDate: date || getTodayISO(),
       notes: note.trim() || undefined,
     };
@@ -76,6 +101,7 @@ export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
     try {
       await onSaveAllocations(order, updated);
       setAllocations(updated);
+      setDeliveryParty("");
       setQuantity("");
       setNote("");
       onClose();
@@ -100,6 +126,10 @@ export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
       setSaving(false);
     }
   };
+
+  const partySuggestions = Array.from(new Set([order.partyName, ...knownParties])).filter(
+    Boolean
+  );
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
@@ -136,7 +166,7 @@ export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
                 {primaryItem?.itemName || "Order Item"}
               </span>
               <span className="text-xs font-semibold text-slate-600">
-                Rate: {formatINR(primaryItem?.rate || 0)} / {unit}
+                Order Rate: {formatINR(orderRate)} / {unit}
               </span>
             </div>
 
@@ -174,33 +204,87 @@ export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
             </div>
           )}
 
-          {/* Simple Delivery Entry */}
+          {/* Delivery Entry Form */}
           {canEdit && (
             <form onSubmit={handleAddDelivery} className="space-y-4">
+              <datalist id="delivery-party-suggestions">
+                {partySuggestions.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
+
+              {/* Required Party Name (Supplied From / Loaded To) */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                   <label className="text-sm font-bold text-slate-800">
-                    Delivered Quantity ({unit})
+                    {isPurchase
+                      ? "Supplied From (Party Name)"
+                      : "Loaded To (Party Name)"}{" "}
+                    <span className="text-rose-600">*</span>
                   </label>
-                  {progress.remainingQty > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setQuantity(String(progress.remainingQty))}
-                      className="text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-lg transition-colors"
-                    >
-                      Fill Full Pending ({formatQty(progress.remainingQty)} {unit})
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryParty(order.partyName)}
+                    className="text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 px-2.5 py-1 rounded-lg transition-colors"
+                  >
+                    Use: {order.partyName}
+                  </button>
                 </div>
                 <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                  placeholder={`Enter quantity in ${unit}`}
-                  className="w-full px-4 py-3 text-base font-semibold bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                  type="text"
+                  list="delivery-party-suggestions"
+                  value={deliveryParty}
+                  onChange={(e) => setDeliveryParty(e.target.value)}
+                  placeholder={
+                    isPurchase
+                      ? "Enter party supplying the material..."
+                      : "Enter party to which material is loaded..."
+                  }
+                  className="w-full px-4 py-3 text-base font-medium bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-sm font-bold text-slate-800">
+                      Quantity ({unit})
+                    </label>
+                    {progress.remainingQty > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setQuantity(String(progress.remainingQty))}
+                        className="text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-lg transition-colors"
+                      >
+                        Full ({formatQty(progress.remainingQty)})
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    placeholder={`Qty in ${unit}`}
+                    className="w-full px-4 py-3 text-base font-semibold bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-bold text-slate-800 mb-1.5">
+                    Rate (₹ per {unit})
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={deliveryRate}
+                    onChange={(e) => setDeliveryRate(e.target.value)}
+                    placeholder={`₹ per ${unit}`}
+                    className="w-full px-4 py-3 text-base font-semibold bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -256,37 +340,60 @@ export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
                 Recorded Deliveries ({allocations.length})
               </h4>
               <div className="space-y-2 max-h-44 overflow-y-auto">
-                {allocations.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm"
-                  >
-                    <div>
-                      <span className="font-bold text-slate-900 tabular-nums">
-                        {formatQty(entry.quantity)} {unit}
-                      </span>
-                      {entry.completedDate && (
-                        <span className="text-xs text-slate-500 ml-2">
-                          on {entry.completedDate}
-                        </span>
-                      )}
-                      {entry.notes && (
-                        <p className="text-xs text-slate-600 mt-0.5">{entry.notes}</p>
+                {allocations.map((entry) => {
+                  const partyLabel =
+                    entry.deliveryParty ||
+                    (entry.firmName &&
+                    entry.firmName !== "Delivered" &&
+                    entry.firmName !== "Shared"
+                      ? entry.firmName
+                      : order.partyName);
+                  const entryRate = entry.rate ?? orderRate;
+
+                  return (
+                    <div
+                      key={entry.id}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-bold text-slate-900 tabular-nums">
+                            {formatQty(entry.quantity)} {unit}
+                          </span>
+                          <span className="text-slate-400">•</span>
+                          <span className="font-semibold text-indigo-800 truncate">
+                            {partyLabel}
+                          </span>
+                          {entryRate > 0 && (
+                            <>
+                              <span className="text-slate-400">•</span>
+                              <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                                {formatINR(entryRate)}/{unit}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {entry.completedDate && <span>Date: {entry.completedDate}</span>}
+                          {entry.notes && (
+                            <span className="ml-2 text-slate-600">• {entry.notes}</span>
+                          )}
+                        </div>
+                      </div>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleDeleteEntry(entry.id)}
+                          title="Remove delivery entry"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       )}
                     </div>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => handleDeleteEntry(entry.id)}
-                        title="Remove delivery entry"
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

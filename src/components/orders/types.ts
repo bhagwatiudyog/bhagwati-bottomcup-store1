@@ -27,7 +27,9 @@ export interface FirmFulfillmentAllocation {
   id: string;
   firmId: string;
   firmName: string;
+  deliveryParty?: string;
   quantity: number;
+  rate?: number;
   amount?: number;
   completedDate: string; // YYYY-MM-DD
   invoiceNumber?: string;

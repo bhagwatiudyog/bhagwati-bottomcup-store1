@@ -15,6 +15,9 @@ import {
   ArrowUpRight,
   Calendar,
   MessageSquare,
+  ChevronDown,
+  ChevronUp,
+  History,
 } from "lucide-react";
 import {
   TradeOrder,
@@ -130,6 +133,7 @@ export default function OrdersManagement({
   const [fulfillingOrder, setFulfillingOrder] = useState<TradeOrder | null>(null);
   const [sharingOrder, setSharingOrder] = useState<TradeOrder | null>(null);
   const [editingOrder, setEditingOrder] = useState<TradeOrder | null>(null);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Feedback toast
@@ -204,6 +208,12 @@ export default function OrdersManagement({
     const set = new Set<string>();
     orders.forEach((o) => {
       if (o.partyName?.trim()) set.add(o.partyName.trim());
+      o.allocations?.forEach((a) => {
+        const dp = a.deliveryParty || a.firmName;
+        if (dp?.trim() && dp !== "Delivered" && dp !== "Shared") {
+          set.add(dp.trim());
+        }
+      });
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [orders]);
@@ -889,184 +899,292 @@ export default function OrdersManagement({
                       cls: "bg-slate-100 text-slate-700 border-slate-300",
                     };
 
+              const isExpanded = expandedOrderId === order.id;
+
               return (
                 <div
                   key={order.id}
-                  className="p-5 hover:bg-slate-50/70 transition-colors flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+                  className="transition-colors"
                 >
-                  {/* Left: Type + Party + Product + Rate */}
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border ${
-                          isPO
-                            ? "bg-indigo-50 text-indigo-800 border-indigo-200"
-                            : "bg-emerald-50 text-emerald-800 border-emerald-200"
-                        }`}
-                      >
-                        {isPO ? (
-                          <ArrowDownLeft className="w-3.5 h-3.5" />
-                        ) : (
-                          <ArrowUpRight className="w-3.5 h-3.5" />
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() =>
+                      setExpandedOrderId((prev) => (prev === order.id ? null : order.id))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setExpandedOrderId((prev) => (prev === order.id ? null : order.id));
+                      }
+                    }}
+                    className={`p-5 cursor-pointer flex flex-col xl:flex-row xl:items-center justify-between gap-4 transition-colors ${
+                      isExpanded ? "bg-indigo-50/40" : "hover:bg-slate-50/70"
+                    }`}
+                  >
+                    {/* Left: Type + Party + Product + Rate */}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                            isPO
+                              ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                              : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                          }`}
+                        >
+                          {isPO ? (
+                            <ArrowDownLeft className="w-3.5 h-3.5" />
+                          ) : (
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          )}
+                          {isPO ? "Purchase Order" : "Sales Order"}
+                        </span>
+
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border ${statusBadge.cls}`}
+                        >
+                          {statusBadge.text}
+                        </span>
+
+                        <span className="text-xs font-medium text-slate-500">
+                          {order.orderDate} • {order.orderNumber}
+                        </span>
+
+                        {order.expectedDeliveryDate && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                            <Calendar className="w-3.5 h-3.5" />
+                            Last Date: {order.expectedDeliveryDate}
+                          </span>
                         )}
-                        {isPO ? "Purchase Order" : "Sales Order"}
-                      </span>
 
-                      <span
-                        className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border ${statusBadge.cls}`}
-                      >
-                        {statusBadge.text}
-                      </span>
-
-                      <span className="text-xs font-medium text-slate-500">
-                        {order.orderDate} • {order.orderNumber}
-                      </span>
-
-                      {order.expectedDeliveryDate && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                          <Calendar className="w-3.5 h-3.5" />
-                          Last Date: {order.expectedDeliveryDate}
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50/70 border border-indigo-200/80">
+                          <History className="w-3.5 h-3.5" />
+                          History ({order.allocations.length})
+                          {isExpanded ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          )}
                         </span>
+                      </div>
+
+                      <h3 className="text-lg font-bold text-slate-900 truncate">
+                        {order.partyName}
+                      </h3>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-700">
+                        <span className="font-semibold text-slate-800">{product}</span>
+                        {itemRate > 0 && (
+                          <span className="text-slate-600 tabular-nums">
+                            Rate: <strong>{formatINR(itemRate)}</strong>/{unitLabel}
+                          </span>
+                        )}
+                        {totalAmt > 0 && (
+                          <span className="text-slate-600 tabular-nums">
+                            Total: <strong>{formatINR(totalAmt)}</strong>
+                          </span>
+                        )}
+                      </div>
+
+                      {order.notes && (
+                        <p className="inline-flex items-start gap-1.5 text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 mt-1">
+                          <MessageSquare className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                          <span>{order.notes}</span>
+                        </p>
                       )}
                     </div>
 
-                    <h3 className="text-lg font-bold text-slate-900 truncate">
-                      {order.partyName}
-                    </h3>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-700">
-                      <span className="font-semibold text-slate-800">{product}</span>
-                      {itemRate > 0 && (
-                        <span className="text-slate-600 tabular-nums">
-                          Rate: <strong>{formatINR(itemRate)}</strong>/{unitLabel}
-                        </span>
-                      )}
-                      {totalAmt > 0 && (
-                        <span className="text-slate-600 tabular-nums">
-                          Total: <strong>{formatINR(totalAmt)}</strong>
-                        </span>
-                      )}
-                    </div>
-
-                    {order.notes && (
-                      <p className="inline-flex items-start gap-1.5 text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 mt-1">
-                        <MessageSquare className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                        <span>{order.notes}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Middle: Ordered | Fulfilled | Pending right beside each order */}
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0">
-                    <div className="grid grid-cols-3 gap-2 text-center min-w-[290px]">
-                      <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                        <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                          Ordered
+                    {/* Middle: Ordered | Fulfilled | Pending right beside each order */}
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0 cursor-default"
+                    >
+                      <div className="grid grid-cols-3 gap-2 text-center min-w-[290px]">
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                          <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                            Ordered
+                          </div>
+                          <div className="text-sm sm:text-base font-bold text-slate-900 tabular-nums">
+                            {formatQty(prog.orderedQty)} {unitLabel}
+                          </div>
                         </div>
-                        <div className="text-sm sm:text-base font-bold text-slate-900 tabular-nums">
-                          {formatQty(prog.orderedQty)} {unitLabel}
-                        </div>
-                      </div>
 
-                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
-                        <div className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">
-                          Fulfilled
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                          <div className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">
+                            Fulfilled
+                          </div>
+                          <div className="text-sm sm:text-base font-bold text-emerald-800 tabular-nums">
+                            {formatQty(prog.completedQty)} {unitLabel}
+                          </div>
                         </div>
-                        <div className="text-sm sm:text-base font-bold text-emerald-800 tabular-nums">
-                          {formatQty(prog.completedQty)} {unitLabel}
-                        </div>
-                      </div>
 
-                      <div
-                        className={`border rounded-xl px-3 py-2 ${
-                          prog.remainingQty > 0
-                            ? "bg-amber-50 border-amber-200"
-                            : "bg-slate-50 border-slate-200"
-                        }`}
-                      >
                         <div
-                          className={`text-[11px] font-bold uppercase tracking-wide ${
-                            prog.remainingQty > 0 ? "text-amber-700" : "text-slate-500"
+                          className={`border rounded-xl px-3 py-2 ${
+                            prog.remainingQty > 0
+                              ? "bg-amber-50 border-amber-200"
+                              : "bg-slate-50 border-slate-200"
                           }`}
                         >
-                          Pending
-                        </div>
-                        <div
-                          className={`text-sm sm:text-base font-bold tabular-nums ${
-                            prog.remainingQty > 0 ? "text-amber-900" : "text-slate-600"
-                          }`}
-                        >
-                          {formatQty(prog.remainingQty)} {unitLabel}
+                          <div
+                            className={`text-[11px] font-bold uppercase tracking-wide ${
+                              prog.remainingQty > 0 ? "text-amber-700" : "text-slate-500"
+                            }`}
+                          >
+                            Pending
+                          </div>
+                          <div
+                            className={`text-sm sm:text-base font-bold tabular-nums ${
+                              prog.remainingQty > 0 ? "text-amber-900" : "text-slate-600"
+                            }`}
+                          >
+                            {formatQty(prog.remainingQty)} {unitLabel}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    {/* Action Buttons */}
-                    <div className="flex flex-wrap items-center gap-2">
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => setFulfillingOrder(order)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors"
-                        >
-                          <Truck className="w-4 h-4" />
-                          {prog.remainingQty > 0 ? "+ Delivery" : "Deliveries"}
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => setSharingOrder(order)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors"
-                      >
-                        <ImageIcon className="w-4 h-4" />
-                        Share Image
-                      </button>
-
-                      {canEdit && (
-                        <>
+                      {/* Action Buttons */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canEdit && (
                           <button
                             type="button"
-                            onClick={() => setEditingOrder(order)}
-                            title="Edit Order"
-                            aria-label="Edit Order"
-                            className="p-2.5 text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition-colors"
+                            onClick={() => setFulfillingOrder(order)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors"
                           >
-                            <Pencil className="w-4 h-4" />
+                            <Truck className="w-4 h-4" />
+                            {prog.remainingQty > 0 ? "+ Delivery" : "Deliveries"}
                           </button>
+                        )}
 
-                          {confirmDeleteId === order.id ? (
-                            <div className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteOrder(order.id)}
-                                className="text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 px-2.5 py-1 rounded-lg"
-                              >
-                                Delete
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(null)}
-                                className="text-xs font-semibold text-slate-600 hover:text-slate-900 px-1.5 py-1"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          ) : (
+                        <button
+                          type="button"
+                          onClick={() => setSharingOrder(order)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors"
+                        >
+                          <ImageIcon className="w-4 h-4" />
+                          Share Image
+                        </button>
+
+                        {canEdit && (
+                          <>
                             <button
                               type="button"
-                              onClick={() => setConfirmDeleteId(order.id)}
-                              title="Delete Order"
-                              aria-label="Delete Order"
-                              className="p-2.5 text-slate-500 bg-white hover:text-rose-600 hover:bg-rose-50 border border-slate-300 rounded-xl transition-colors"
+                              onClick={() => setEditingOrder(order)}
+                              title="Edit Order"
+                              aria-label="Edit Order"
+                              className="p-2.5 text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition-colors"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Pencil className="w-4 h-4" />
                             </button>
-                          )}
-                        </>
-                      )}
+
+                            {confirmDeleteId === order.id ? (
+                              <div className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteOrder(order.id)}
+                                  className="text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 px-2.5 py-1 rounded-lg"
+                                >
+                                  Delete
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="text-xs font-semibold text-slate-600 hover:text-slate-900 px-1.5 py-1"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(order.id)}
+                                title="Delete Order"
+                                aria-label="Delete Order"
+                                className="p-2.5 text-slate-500 bg-white hover:text-rose-600 hover:bg-rose-50 border border-slate-300 rounded-xl transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
+
+                  {/* Expandable Delivery History Panel on Click */}
+                  {isExpanded && (
+                    <div className="bg-slate-50/90 border-t border-slate-200 px-5 py-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                          <History className="w-4 h-4 text-indigo-600" />
+                          Delivery History ({order.allocations.length})
+                        </h4>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setFulfillingOrder(order)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors"
+                          >
+                            <Truck className="w-3.5 h-3.5" />
+                            + Record Delivery
+                          </button>
+                        )}
+                      </div>
+
+                      {order.allocations.length === 0 ? (
+                        <p className="text-sm text-slate-500 bg-white border border-slate-200 rounded-xl px-4 py-3">
+                          No deliveries recorded yet for this order.
+                        </p>
+                      ) : (
+                        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-sm">
+                            <thead>
+                              <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-bold uppercase tracking-wider text-slate-500">
+                                <th className="py-2.5 px-4">Date</th>
+                                <th className="py-2.5 px-4">
+                                  {isPO ? "Supplied From (Party)" : "Loaded To (Party)"}
+                                </th>
+                                <th className="py-2.5 px-4">Quantity</th>
+                                <th className="py-2.5 px-4">Rate</th>
+                                <th className="py-2.5 px-4">Note</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {order.allocations.map((entry) => {
+                                const partyLabel =
+                                  entry.deliveryParty ||
+                                  (entry.firmName &&
+                                  entry.firmName !== "Delivered" &&
+                                  entry.firmName !== "Shared"
+                                    ? entry.firmName
+                                    : order.partyName);
+                                const entryRate = entry.rate ?? itemRate;
+
+                                return (
+                                  <tr key={entry.id} className="hover:bg-slate-50/70">
+                                    <td className="py-2.5 px-4 font-medium text-slate-700 whitespace-nowrap">
+                                      {entry.completedDate || "—"}
+                                    </td>
+                                    <td className="py-2.5 px-4 font-bold text-slate-900">
+                                      {partyLabel}
+                                    </td>
+                                    <td className="py-2.5 px-4 font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                                      {formatQty(entry.quantity)} {unitLabel}
+                                    </td>
+                                    <td className="py-2.5 px-4 font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                                      {entryRate > 0 ? `${formatINR(entryRate)} / ${unitLabel}` : "—"}
+                                    </td>
+                                    <td className="py-2.5 px-4 text-slate-600">
+                                      {entry.notes || "—"}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -1078,6 +1196,7 @@ export default function OrdersManagement({
       <OrderFulfillModal
         order={fulfillingOrder}
         canEdit={canEdit}
+        knownParties={knownParties}
         onClose={() => setFulfillingOrder(null)}
         onSaveAllocations={handleSaveDeliveries}
       />
