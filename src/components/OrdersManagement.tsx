@@ -51,16 +51,41 @@ interface OrdersManagementProps {
   canEdit?: boolean;
 }
 
+const FIRMS_MIGRATION_KEY = "bu_order_firms_v2_kkf_others";
+
+function mapLegacyFirmName(name: string): string {
+  if (name === "Bhagwati Packaging") return "KK Fasteners";
+  if (name === "Bhagwati Enterprises") return "Others";
+  return name;
+}
+
 function loadLocalFirms(): OrderFirm[] {
   try {
     const raw = localStorage.getItem(ORDERS_STORAGE_KEY_FIRMS);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        if (!localStorage.getItem(FIRMS_MIGRATION_KEY)) {
+          const updated: OrderFirm[] = parsed.map((f: OrderFirm) => {
+            if (f.id === "firm-2" || f.name === "Bhagwati Packaging") {
+              return { ...f, name: "KK Fasteners", shortCode: "KKF" };
+            }
+            if (f.id === "firm-3" || f.name === "Bhagwati Enterprises") {
+              return { ...f, name: "Others", shortCode: "OTH" };
+            }
+            return f;
+          });
+          localStorage.setItem(FIRMS_MIGRATION_KEY, "true");
+          localStorage.setItem(ORDERS_STORAGE_KEY_FIRMS, JSON.stringify(updated));
+          return updated;
+        }
+        return parsed;
+      }
     }
   } catch {
     // ignore
   }
+  localStorage.setItem(FIRMS_MIGRATION_KEY, "true");
   localStorage.setItem(ORDERS_STORAGE_KEY_FIRMS, JSON.stringify(DEFAULT_ORDER_FIRMS));
   return DEFAULT_ORDER_FIRMS;
 }
@@ -70,11 +95,29 @@ function loadLocalOrders(): TradeOrder[] {
     const raw = localStorage.getItem(ORDERS_STORAGE_KEY_LIST);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        if (!localStorage.getItem("bu_trade_orders_v2_kkf_others")) {
+          const updated: TradeOrder[] = parsed.map((o: TradeOrder) => ({
+            ...o,
+            primaryFirmName: mapLegacyFirmName(o.primaryFirmName),
+            allocations: Array.isArray(o.allocations)
+              ? o.allocations.map((a) => ({
+                  ...a,
+                  firmName: mapLegacyFirmName(a.firmName),
+                }))
+              : [],
+          }));
+          localStorage.setItem("bu_trade_orders_v2_kkf_others", "true");
+          localStorage.setItem(ORDERS_STORAGE_KEY_LIST, JSON.stringify(updated));
+          return updated;
+        }
+        return parsed;
+      }
     }
   } catch {
     // ignore
   }
+  localStorage.setItem("bu_trade_orders_v2_kkf_others", "true");
   localStorage.setItem(ORDERS_STORAGE_KEY_LIST, JSON.stringify(INITIAL_SAMPLE_ORDERS));
   return INITIAL_SAMPLE_ORDERS;
 }

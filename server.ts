@@ -1384,6 +1384,15 @@ async function startServer() {
               }))
             )
             .onConflictDoNothing();
+        } else {
+          await db
+            .update(orderFirms)
+            .set({ name: "KK Fasteners", shortCode: "KKF" })
+            .where(and(eq(orderFirms.userId, userId), eq(orderFirms.name, "Bhagwati Packaging")));
+          await db
+            .update(orderFirms)
+            .set({ name: "Others", shortCode: "OTH" })
+            .where(and(eq(orderFirms.userId, userId), eq(orderFirms.name, "Bhagwati Enterprises")));
         }
 
         const userRec = await db

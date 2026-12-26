@@ -32,15 +32,15 @@ export const DEFAULT_ORDER_FIRMS: OrderFirm[] = [
   },
   {
     id: "firm-2",
-    name: "Bhagwati Packaging",
-    shortCode: "BP",
+    name: "KK Fasteners",
+    shortCode: "KKF",
     color: "emerald",
     createdAt: "2026-10-01",
   },
   {
     id: "firm-3",
-    name: "Bhagwati Enterprises",
-    shortCode: "BE",
+    name: "Others",
+    shortCode: "OTH",
     color: "amber",
     createdAt: "2026-10-01",
   },
@@ -83,12 +83,12 @@ export const INITIAL_SAMPLE_ORDERS: TradeOrder[] = [
       {
         id: "alloc-2",
         firmId: "firm-2",
-        firmName: "Bhagwati Packaging",
+        firmName: "KK Fasteners",
         quantity: 7,
         amount: 549290,
         completedDate: "2026-12-24",
         invoiceNumber: "INV-AX-904",
-        notes: "Split fulfillment via Firm 2",
+        notes: "Split fulfillment via KK Fasteners",
       },
     ],
     subtotal: 1995000,
@@ -97,7 +97,7 @@ export const INITIAL_SAMPLE_ORDERS: TradeOrder[] = [
     status: "partial",
     paymentTerms: "30 Days Credit",
     paymentStatus: "partial",
-    notes: "5 MT remaining to be completed by Bhagwati Enterprises or Bhagwati Udyog.",
+    notes: "5 MT remaining to be completed by Others or Bhagwati Udyog.",
     createdAt: "2026-12-18T10:00:00Z",
   },
   {
@@ -109,7 +109,7 @@ export const INITIAL_SAMPLE_ORDERS: TradeOrder[] = [
     partyName: "Mahalaxmi Agro Foods",
     partyGstin: "27AAACM9811K1Z2",
     primaryFirmId: "firm-2",
-    primaryFirmName: "Bhagwati Packaging",
+    primaryFirmName: "KK Fasteners",
     items: [
       {
         id: "li-2",
@@ -126,11 +126,11 @@ export const INITIAL_SAMPLE_ORDERS: TradeOrder[] = [
       {
         id: "alloc-3",
         firmId: "firm-2",
-        firmName: "Bhagwati Packaging",
+        firmName: "KK Fasteners",
         quantity: 12,
         amount: 1529280,
         completedDate: "2026-12-23",
-        invoiceNumber: "BP/26-27/519",
+        invoiceNumber: "KKF/26-27/519",
         notes: "Dispatched full lot",
       },
     ],
@@ -151,7 +151,7 @@ export const INITIAL_SAMPLE_ORDERS: TradeOrder[] = [
     expectedDeliveryDate: "2026-12-30",
     partyName: "Vanguard Metals",
     primaryFirmId: "firm-3",
-    primaryFirmName: "Bhagwati Enterprises",
+    primaryFirmName: "Others",
     items: [
       {
         id: "li-3",
