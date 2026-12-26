@@ -51,7 +51,12 @@ export async function generateOrderImage(order: TradeOrder): Promise<{
 
   ctx.fillStyle = "rgba(255,255,255,0.88)";
   ctx.font = "600 16px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillText(`Ref: ${order.orderNumber}   |   Date: ${order.orderDate}`, 60, 102);
+  const metaParts = [
+    `Ref: ${order.orderNumber}`,
+    `Date: ${order.orderDate}`,
+    ...(order.expectedDeliveryDate ? [`Last Date: ${order.expectedDeliveryDate}`] : []),
+  ];
+  ctx.fillText(metaParts.join("   |   "), 60, 102);
 
   // Status Pill on right of banner
   const statusLabel =
@@ -163,13 +168,12 @@ export async function generateOrderImage(order: TradeOrder): Promise<{
 
   ctx.fillStyle = "#475569";
   ctx.font = "600 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText(
-    isPO
-      ? "Please confirm receipt of this Purchase Order."
-      : "Thank you for your order. Dispatch schedule confirmed.",
-    60,
-    height - 52
-  );
+  const footerText = order.notes?.trim()
+    ? `Note: ${order.notes.trim()}`
+    : isPO
+    ? "Please confirm receipt of this Purchase Order."
+    : "Thank you for your order. Dispatch schedule confirmed.";
+  ctx.fillText(truncateText(ctx, footerText, width - 220), 60, height - 52);
 
   ctx.fillStyle = "#64748B";
   ctx.font = "600 13px ui-monospace, SFMono-Regular, Menlo, monospace";

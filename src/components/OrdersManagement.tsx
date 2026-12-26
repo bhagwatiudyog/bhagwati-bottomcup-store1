@@ -13,6 +13,8 @@ import {
   X,
   ArrowDownLeft,
   ArrowUpRight,
+  Calendar,
+  MessageSquare,
 } from "lucide-react";
 import {
   TradeOrder,
@@ -73,6 +75,33 @@ function saveLocalOrders(orders: TradeOrder[]): void {
   }
 }
 
+function summarizePendingByType(
+  orders: TradeOrder[],
+  type: OrderType
+): { display: string; orderCount: number } {
+  const byUnit = new Map<string, number>();
+  let orderCount = 0;
+
+  for (const order of orders) {
+    if (order.orderType !== type) continue;
+    const prog = computeOrderProgress(order);
+    if (prog.remainingQty > 0) {
+      orderCount++;
+      const unit = prog.unit || "MT";
+      byUnit.set(unit, (byUnit.get(unit) || 0) + prog.remainingQty);
+    }
+  }
+
+  if (byUnit.size === 0) {
+    return { display: "0 MT", orderCount: 0 };
+  }
+
+  const parts = Array.from(byUnit.entries()).map(
+    ([u, total]) => `${formatQty(Math.round(total * 1000) / 1000)} ${u}`
+  );
+  return { display: parts.join(" + "), orderCount };
+}
+
 export default function OrdersManagement({
   user = null,
   canEdit = true,
@@ -88,6 +117,8 @@ export default function OrdersManagement({
   const [quantity, setQuantity] = useState("");
   const [unit, setUnit] = useState("MT");
   const [rate, setRate] = useState("");
+  const [lastDate, setLastDate] = useState("");
+  const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   // List filters
@@ -187,55 +218,66 @@ export default function OrdersManagement({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [orders]);
 
-  // Filtered list + counters
-  const { filteredOrders, purchaseCount, salesCount, pendingCount, completedCount } =
-    useMemo(() => {
-      let poCount = 0;
-      let soCount = 0;
-      let pendCount = 0;
-      let compCount = 0;
+  // Filtered list + counters + total pending quantities
+  const {
+    filteredOrders,
+    purchaseCount,
+    salesCount,
+    pendingCount,
+    completedCount,
+    pendingPurchaseSummary,
+    pendingSalesSummary,
+  } = useMemo(() => {
+    let poCount = 0;
+    let soCount = 0;
+    let pendCount = 0;
+    let compCount = 0;
 
-      const q = searchQuery.trim().toLowerCase();
-      const filtered: TradeOrder[] = [];
+    const q = searchQuery.trim().toLowerCase();
+    const filtered: TradeOrder[] = [];
 
-      for (const order of orders) {
-        const prog = computeOrderProgress(order);
-        const isComp = prog.derivedStatus === "completed";
-        if (order.orderType === "purchase") poCount++;
-        else soCount++;
-        if (isComp) compCount++;
-        else pendCount++;
+    for (const order of orders) {
+      const prog = computeOrderProgress(order);
+      const isComp = prog.derivedStatus === "completed";
+      if (order.orderType === "purchase") poCount++;
+      else soCount++;
+      if (isComp) compCount++;
+      else pendCount++;
 
-        if (typeFilter !== "all" && order.orderType !== typeFilter) continue;
-        if (statusFilter === "pending" && isComp) continue;
-        if (statusFilter === "completed" && !isComp) continue;
+      if (typeFilter !== "all" && order.orderType !== typeFilter) continue;
+      if (statusFilter === "pending" && isComp) continue;
+      if (statusFilter === "completed" && !isComp) continue;
 
-        if (q) {
-          const itemNames = order.items.map((i) => i.itemName).join(" ").toLowerCase();
-          const match =
-            order.partyName.toLowerCase().includes(q) ||
-            itemNames.includes(q) ||
-            order.orderNumber.toLowerCase().includes(q);
-          if (!match) continue;
-        }
-
-        filtered.push(order);
+      if (q) {
+        const itemNames = order.items.map((i) => i.itemName).join(" ").toLowerCase();
+        const notesText = (order.notes || "").toLowerCase();
+        const match =
+          order.partyName.toLowerCase().includes(q) ||
+          itemNames.includes(q) ||
+          order.orderNumber.toLowerCase().includes(q) ||
+          notesText.includes(q);
+        if (!match) continue;
       }
 
-      filtered.sort((a, b) => {
-        const dateCmp = (b.orderDate || "").localeCompare(a.orderDate || "");
-        if (dateCmp !== 0) return dateCmp;
-        return (b.createdAt || "").localeCompare(a.createdAt || "");
-      });
+      filtered.push(order);
+    }
 
-      return {
-        filteredOrders: filtered,
-        purchaseCount: poCount,
-        salesCount: soCount,
-        pendingCount: pendCount,
-        completedCount: compCount,
-      };
-    }, [orders, typeFilter, statusFilter, searchQuery]);
+    filtered.sort((a, b) => {
+      const dateCmp = (b.orderDate || "").localeCompare(a.orderDate || "");
+      if (dateCmp !== 0) return dateCmp;
+      return (b.createdAt || "").localeCompare(a.createdAt || "");
+    });
+
+    return {
+      filteredOrders: filtered,
+      purchaseCount: poCount,
+      salesCount: soCount,
+      pendingCount: pendCount,
+      completedCount: compCount,
+      pendingPurchaseSummary: summarizePendingByType(orders, "purchase"),
+      pendingSalesSummary: summarizePendingByType(orders, "sales"),
+    };
+  }, [orders, typeFilter, statusFilter, searchQuery]);
 
   const previewAmount = useMemo(() => {
     const q = Number(quantity);
@@ -288,6 +330,7 @@ export default function OrdersManagement({
       orderType,
       orderNumber: generateOrderRef(orderType),
       orderDate: getTodayISO(),
+      expectedDeliveryDate: lastDate || undefined,
       partyName: cleanParty,
       primaryFirmName: "Shared",
       items: [lineItem],
@@ -297,6 +340,7 @@ export default function OrdersManagement({
       totalAmount: totals.totalAmount,
       status: "pending",
       paymentStatus: "unpaid",
+      notes: comment.trim() || undefined,
       createdAt: new Date().toISOString(),
     };
 
@@ -330,6 +374,8 @@ export default function OrdersManagement({
       setProductName("");
       setQuantity("");
       setRate("");
+      setLastDate("");
+      setComment("");
       notify(
         `${orderType === "purchase" ? "Purchase Order" : "Sales Order"} added for ${cleanParty}.`,
         "success"
@@ -597,6 +643,37 @@ export default function OrdersManagement({
             </div>
           </div>
 
+          {/* Step 2: Optional Last Date & Comment */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+            <div className="md:col-span-4">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
+                Last Date of {orderType === "purchase" ? "Purchase" : "Sales"} Order{" "}
+                <span className="font-normal text-slate-500">(Optional)</span>
+              </label>
+              <input
+                type="date"
+                value={lastDate}
+                onChange={(e) => setLastDate(e.target.value)}
+                disabled={!canEdit}
+                className="w-full px-4 py-3 text-base font-medium bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+              />
+            </div>
+
+            <div className="md:col-span-8">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
+                Comment <span className="font-normal text-slate-500">(Optional)</span>
+              </label>
+              <input
+                type="text"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                disabled={!canEdit}
+                placeholder="Optional note or delivery instructions..."
+                className="w-full px-4 py-3 text-base font-medium bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+              />
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="text-sm text-slate-600 font-medium">
               {previewAmount > 0 ? (
@@ -607,7 +684,7 @@ export default function OrdersManagement({
                   </strong>
                 </span>
               ) : (
-                <span>Fill in the 4 fields above and press Add Order.</span>
+                <span>Fill in the fields above and press Add Order.</span>
               )}
             </div>
 
@@ -635,6 +712,59 @@ export default function OrdersManagement({
 
       {/* Clean Purchase & Sales Orders List */}
       <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        {/* Pending Purchase & Sales Summary Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 sm:p-5 border-b border-slate-200 bg-white">
+          <button
+            type="button"
+            onClick={() => {
+              setTypeFilter("purchase");
+              setStatusFilter("pending");
+            }}
+            className="flex items-center justify-between gap-3 p-4 rounded-xl bg-indigo-50/80 hover:bg-indigo-100/80 border border-indigo-200 text-left transition-colors"
+          >
+            <div>
+              <div className="text-xs font-bold uppercase tracking-wider text-indigo-700">
+                Total Pending Purchase Order Qty
+              </div>
+              <div className="text-xs text-indigo-600/90 mt-0.5">
+                {pendingPurchaseSummary.orderCount === 0
+                  ? "No pending purchase orders"
+                  : `Across ${pendingPurchaseSummary.orderCount} pending ${
+                      pendingPurchaseSummary.orderCount === 1 ? "order" : "orders"
+                    }`}
+              </div>
+            </div>
+            <div className="text-xl sm:text-2xl font-extrabold text-indigo-900 tabular-nums">
+              {pendingPurchaseSummary.display}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTypeFilter("sales");
+              setStatusFilter("pending");
+            }}
+            className="flex items-center justify-between gap-3 p-4 rounded-xl bg-emerald-50/80 hover:bg-emerald-100/80 border border-emerald-200 text-left transition-colors"
+          >
+            <div>
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                Total Pending Sales Order Qty
+              </div>
+              <div className="text-xs text-emerald-600/90 mt-0.5">
+                {pendingSalesSummary.orderCount === 0
+                  ? "No pending sales orders"
+                  : `Across ${pendingSalesSummary.orderCount} pending ${
+                      pendingSalesSummary.orderCount === 1 ? "order" : "orders"
+                    }`}
+              </div>
+            </div>
+            <div className="text-xl sm:text-2xl font-extrabold text-emerald-900 tabular-nums">
+              {pendingSalesSummary.display}
+            </div>
+          </button>
+        </div>
+
         {/* Filter Bar */}
         <div className="p-4 sm:p-5 border-b border-slate-200 bg-slate-50/70 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -791,6 +921,13 @@ export default function OrdersManagement({
                       <span className="text-xs font-medium text-slate-500">
                         {order.orderDate} • {order.orderNumber}
                       </span>
+
+                      {order.expectedDeliveryDate && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                          <Calendar className="w-3.5 h-3.5" />
+                          Last Date: {order.expectedDeliveryDate}
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="text-lg font-bold text-slate-900 truncate">
@@ -810,6 +947,13 @@ export default function OrdersManagement({
                         </span>
                       )}
                     </div>
+
+                    {order.notes && (
+                      <p className="inline-flex items-start gap-1.5 text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 mt-1">
+                        <MessageSquare className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                        <span>{order.notes}</span>
+                      </p>
+                    )}
                   </div>
 
                   {/* Middle: Ordered | Fulfilled | Pending right beside each order */}
@@ -979,6 +1123,8 @@ const SimpleEditOrderModal: React.FC<SimpleEditOrderModalProps> = ({
   const [editQty, setEditQty] = useState(String(firstItem?.quantity || ""));
   const [editUnit, setEditUnit] = useState(firstItem?.unit || "MT");
   const [editRate, setEditRate] = useState(String(firstItem?.rate || ""));
+  const [editLastDate, setEditLastDate] = useState(order.expectedDeliveryDate || "");
+  const [editComment, setEditComment] = useState(order.notes || "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1021,11 +1167,13 @@ const SimpleEditOrderModal: React.FC<SimpleEditOrderModalProps> = ({
       await onSave({
         ...order,
         orderType: editType,
+        expectedDeliveryDate: editLastDate || undefined,
         partyName: editParty.trim(),
         items: [updatedItem],
         subtotal: totals.subtotal,
         taxAmount: 0,
         totalAmount: totals.totalAmount,
+        notes: editComment.trim() || undefined,
       });
     } catch (err: any) {
       setError(err?.message || "Failed to save changes.");
@@ -1036,7 +1184,7 @@ const SimpleEditOrderModal: React.FC<SimpleEditOrderModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[92vh] overflow-y-auto">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <h3 className="text-lg font-bold text-slate-900">Edit Order</h3>
           <button
@@ -1142,6 +1290,32 @@ const SimpleEditOrderModal: React.FC<SimpleEditOrderModalProps> = ({
                 min="0"
                 value={editRate}
                 onChange={(e) => setEditRate(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-base bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-bold text-slate-800 mb-1">
+                Last Date <span className="font-normal text-slate-500">(Optional)</span>
+              </label>
+              <input
+                type="date"
+                value={editLastDate}
+                onChange={(e) => setEditLastDate(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-base bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-bold text-slate-800 mb-1">
+                Comment <span className="font-normal text-slate-500">(Optional)</span>
+              </label>
+              <input
+                type="text"
+                value={editComment}
+                onChange={(e) => setEditComment(e.target.value)}
+                placeholder="Optional note..."
                 className="w-full px-3.5 py-2.5 text-base bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
             </div>
