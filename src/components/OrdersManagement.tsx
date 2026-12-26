@@ -7,8 +7,6 @@ import {
   Image as ImageIcon,
   Pencil,
   Trash2,
-  Upload,
-  Sparkles,
   CheckCircle2,
   Cloud,
   Database,
@@ -20,7 +18,6 @@ import {
   TradeOrder,
   OrderType,
   FirmFulfillmentAllocation,
-  ExtractedOrderDraft,
 } from "./orders/types";
 import {
   ORDERS_STORAGE_KEY_LIST,
@@ -92,7 +89,6 @@ export default function OrdersManagement({
   const [unit, setUnit] = useState("MT");
   const [rate, setRate] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [extracting, setExtracting] = useState(false);
 
   // List filters
   const [typeFilter, setTypeFilter] = useState<"all" | OrderType>("all");
@@ -111,7 +107,6 @@ export default function OrdersManagement({
     type: "success" | "info" | "warning" | "error";
   } | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const partyInputRef = useRef<HTMLInputElement | null>(null);
 
   const notify = (
@@ -248,77 +243,6 @@ export default function OrdersManagement({
     if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(r) || r < 0) return 0;
     return q * r;
   }, [quantity, rate]);
-
-  // Upload PDF/Image to auto-fill the 4 fields
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    if (file.size > 8 * 1024 * 1024) {
-      notify("File is too large. Please choose a PDF or image under 8 MB.", "warning");
-      return;
-    }
-
-    setExtracting(true);
-    try {
-      const base64Data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const result = String(reader.result || "");
-          const commaIdx = result.indexOf(",");
-          resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
-        };
-        reader.onerror = () => reject(new Error("Could not read file."));
-        reader.readAsDataURL(file);
-      });
-
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (user) {
-        const token = await user.getIdToken();
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const res = await fetch("/api/orders/extract", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          fileName: file.name,
-          mimeType: file.type || "application/pdf",
-          base64Data,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || "Could not read details from file.");
-      }
-
-      const ext: ExtractedOrderDraft = data.extracted || {};
-      if (ext.orderType === "purchase" || ext.orderType === "sales") {
-        setOrderType(ext.orderType);
-      }
-      if (ext.partyName) setPartyName(ext.partyName);
-      if (ext.items && ext.items.length > 0) {
-        const first = ext.items[0];
-        if (first.itemName) setProductName(first.itemName);
-        if (first.quantity) setQuantity(String(first.quantity));
-        if (first.unit && ORDER_UNITS.includes(first.unit)) setUnit(first.unit);
-        if (first.rate !== undefined && first.rate !== null) setRate(String(first.rate));
-      }
-
-      notify(
-        "Order details filled from document! Review and click Add Order.",
-        "info"
-      );
-    } catch (err: any) {
-      notify(err?.message || "Failed to read uploaded file.", "error");
-    } finally {
-      setExtracting(false);
-    }
-  };
 
   // Seamless 1-step add order
   const handleAddOrder = async (e: React.FormEvent) => {
@@ -533,36 +457,6 @@ export default function OrdersManagement({
           </div>
 
           <div className="flex items-center gap-2.5">
-            {canEdit && (
-              <>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="application/pdf,image/*"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  disabled={extracting}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-colors disabled:opacity-60"
-                >
-                  {extracting ? (
-                    <>
-                      <Sparkles className="w-4 h-4 animate-spin" />
-                      Reading File...
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="w-4 h-4" />
-                      Fill from PDF / Photo
-                    </>
-                  )}
-                </button>
-              </>
-            )}
-
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border ${
                 syncMode === "cloud"

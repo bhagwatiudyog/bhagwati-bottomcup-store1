@@ -26,7 +26,6 @@ export async function generateOrderImage(order: TradeOrder): Promise<{
   const productName = item?.itemName || "Order Item";
   const rate = Number(item?.rate) || 0;
   const unit = prog.unit || "MT";
-  const totalVal = order.totalAmount || prog.orderedQty * rate;
 
   // Background
   ctx.fillStyle = "#F8FAFC";
@@ -104,7 +103,7 @@ export async function generateOrderImage(order: TradeOrder): Promise<{
     {
       label: "ORDERED QTY",
       val: `${formatQty(prog.orderedQty)} ${unit}`,
-      sub: rate > 0 ? `Rate: ${formatINR(rate)}/${unit}` : "Ordered",
+      sub: "Total ordered",
       bg: "#F8FAFC",
       border: "#CBD5E1",
       valColor: "#0F172A",
@@ -126,9 +125,9 @@ export async function generateOrderImage(order: TradeOrder): Promise<{
       valColor: prog.remainingQty > 0 ? "#B45309" : "#15803D",
     },
     {
-      label: "TOTAL VALUE",
-      val: totalVal > 0 ? formatINR(totalVal) : "—",
-      sub: rate > 0 ? `@ ${formatINR(rate)} per ${unit}` : "Order amount",
+      label: `RATE (PER ${unit.toUpperCase()})`,
+      val: rate > 0 ? formatINR(rate) : "—",
+      sub: rate > 0 ? `Per ${unit}` : "Rate not set",
       bg: "#EEF2FF",
       border: "#C7D2FE",
       valColor: "#3730A3",
