@@ -1,340 +1,297 @@
-import React, { useState, useEffect } from "react";
-import { Building2, CheckCircle2, Plus, Trash2, X } from "lucide-react";
-import { FirmFulfillmentAllocation, OrderFirm, TradeOrder } from "./types";
-import { computeOrderProgress, formatINR, formatQty, getFirmColorClasses } from "./utils";
-import { formatLocalISO } from "../../utils/production";
+import React, { useEffect, useState } from "react";
+import { X, CheckCircle2, Truck, Trash2 } from "lucide-react";
+import { TradeOrder, FirmFulfillmentAllocation } from "./types";
+import { computeOrderProgress, formatINR, formatQty } from "./utils";
 
 interface OrderFulfillModalProps {
   order: TradeOrder | null;
-  firms: OrderFirm[];
   canEdit: boolean;
   onClose: () => void;
-  onSaveAllocations: (order: TradeOrder, allocations: FirmFulfillmentAllocation[]) => Promise<void> | void;
+  onSaveAllocations: (
+    order: TradeOrder,
+    allocations: FirmFulfillmentAllocation[]
+  ) => Promise<void> | void;
 }
 
-export default function OrderFulfillModal({
+function getTodayISO(): string {
+  const now = new Date();
+  const offset = now.getTimezoneOffset();
+  return new Date(now.getTime() - offset * 60000).toISOString().split("T")[0];
+}
+
+export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
   order,
-  firms,
   canEdit,
   onClose,
   onSaveAllocations,
-}: OrderFulfillModalProps) {
+}) => {
   const [allocations, setAllocations] = useState<FirmFulfillmentAllocation[]>([]);
-  const [firmId, setFirmId] = useState<string>("");
-  const [qty, setQty] = useState<string>("");
-  const [completedDate, setCompletedDate] = useState<string>(() => formatLocalISO(new Date()));
-  const [invoiceNumber, setInvoiceNumber] = useState<string>("");
-  const [notes, setNotes] = useState<string>("");
+  const [quantity, setQuantity] = useState("");
+  const [date, setDate] = useState(getTodayISO());
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!order) return;
     setAllocations(order.allocations || []);
-    const defaultFirm =
-      firms.find((f) => f.id === order.primaryFirmId) || firms[0];
-    setFirmId(defaultFirm?.id || "");
+    setDate(getTodayISO());
+    setNote("");
+    setError(null);
     const prog = computeOrderProgress(order);
-    setQty(prog.remainingQty > 0 ? String(prog.remainingQty) : "");
-    setCompletedDate(formatLocalISO(new Date()));
-    setInvoiceNumber("");
-    setNotes("");
-  }, [order, firms]);
+    setQuantity(prog.remainingQty > 0 ? String(prog.remainingQty) : "");
+  }, [order]);
 
   if (!order) return null;
 
-  const tempOrder = { ...order, allocations };
-  const progress = computeOrderProgress(tempOrder);
+  const progress = computeOrderProgress({ ...order, allocations });
+  const unit = progress.unit || "MT";
+  const primaryItem = order.items[0];
+  const isPurchase = order.orderType === "purchase";
 
-  const handleAddAllocation = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddDelivery = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!canEdit) return;
-    const selectedFirm = firms.find((f) => f.id === firmId);
-    const qtyNum = parseFloat(qty);
-    if (!selectedFirm || isNaN(qtyNum) || qtyNum <= 0) return;
+    setError(null);
 
-    const proportionalAmount =
-      progress.orderedQty > 0
-        ? Math.round((qtyNum / progress.orderedQty) * order.totalAmount * 100) / 100
-        : 0;
+    const numQty = Number(quantity);
+    if (!Number.isFinite(numQty) || numQty <= 0) {
+      setError("Please enter a delivery quantity greater than 0.");
+      return;
+    }
 
-    const nextAlloc: FirmFulfillmentAllocation = {
-      id: `alloc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      firmId: selectedFirm.id,
-      firmName: selectedFirm.name,
-      quantity: qtyNum,
-      amount: proportionalAmount,
-      completedDate: completedDate || formatLocalISO(new Date()),
-      invoiceNumber: invoiceNumber.trim() || undefined,
-      notes: notes.trim() || undefined,
+    const rate = Number(primaryItem?.rate) || 0;
+    const nextEntry: FirmFulfillmentAllocation = {
+      id: `del-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      firmId: "shared",
+      firmName: "Delivered",
+      quantity: numQty,
+      amount: rate > 0 ? Math.round(numQty * rate * 100) / 100 : undefined,
+      completedDate: date || getTodayISO(),
+      notes: note.trim() || undefined,
     };
 
-    const nextList = [...allocations, nextAlloc];
-    setAllocations(nextList);
-    const nextRemaining = Math.max(0, Math.round((progress.remainingQty - qtyNum) * 1000) / 1000);
-    setQty(nextRemaining > 0 ? String(nextRemaining) : "");
-    setInvoiceNumber("");
-    setNotes("");
-  };
-
-  const handleRemoveAllocation = (id: string) => {
-    setAllocations((prev) => prev.filter((a) => a.id !== id));
-  };
-
-  const handleSaveAll = async () => {
-    if (!canEdit) return;
+    const updated = [...allocations, nextEntry];
     setSaving(true);
     try {
-      await onSaveAllocations(order, allocations);
+      await onSaveAllocations(order, updated);
+      setAllocations(updated);
+      setQuantity("");
+      setNote("");
       onClose();
+    } catch (err: any) {
+      setError(err?.message || "Could not save delivery.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteEntry = async (id: string) => {
+    if (!canEdit) return;
+    const updated = allocations.filter((a) => a.id !== id);
+    setSaving(true);
+    setError(null);
+    try {
+      await onSaveAllocations(order, updated);
+      setAllocations(updated);
+    } catch (err: any) {
+      setError(err?.message || "Could not remove delivery entry.");
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 flex items-center justify-center p-4"
-    >
-      <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden animate-fade-in max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-100 flex items-center justify-center">
-              <Building2 className="w-4 h-4" />
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700">
+              <Truck className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Complete / Split Order Across Firms &middot; {order.orderNumber}
-              </h3>
-              <p className="text-xs text-slate-500">
-                {order.orderType === "purchase" ? "Purchase Order from" : "Sales Order to"}{" "}
-                <strong className="text-slate-700">{order.partyName}</strong>
+              <h3 className="text-lg font-bold text-slate-900">Record Delivery</h3>
+              <p className="text-xs text-slate-600 font-medium">
+                {isPurchase ? "Purchase Order" : "Sales Order"} • {order.partyName}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+            aria-label="Close"
+            className="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200 transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4 overflow-y-auto flex-1">
-          {/* Progress Summary */}
-          <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-slate-700">
-                Ordered:{" "}
-                <strong className="font-mono text-slate-950">
-                  {formatQty(progress.orderedQty)} {progress.unit}
-                </strong>{" "}
-                ({formatINR(order.totalAmount)})
+        {/* Body */}
+        <div className="p-6 overflow-y-auto space-y-5">
+          {/* Product & Summary strip */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-slate-900">
+                {primaryItem?.itemName || "Order Item"}
               </span>
-              <span className="font-mono font-bold text-indigo-700">
-                Completed: {formatQty(progress.completedQty)} {progress.unit} ({progress.percent.toFixed(0)}%) &middot;
-                Remaining: {formatQty(progress.remainingQty)} {progress.unit}
+              <span className="text-xs font-semibold text-slate-600">
+                Rate: {formatINR(primaryItem?.rate || 0)} / {unit}
               </span>
             </div>
-            <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  progress.derivedStatus === "completed"
-                    ? "bg-emerald-600"
-                    : progress.derivedStatus === "partial"
-                    ? "bg-indigo-600"
-                    : "bg-slate-400"
-                }`}
-                style={{ width: `${Math.min(100, progress.percent)}%` }}
-              />
+
+            <div className="grid grid-cols-3 gap-2.5 text-center">
+              <div className="bg-white border border-slate-200 rounded-lg py-2.5 px-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Ordered
+                </div>
+                <div className="text-base font-bold text-slate-900 mt-0.5 tabular-nums">
+                  {formatQty(progress.orderedQty)} {unit}
+                </div>
+              </div>
+              <div className="bg-emerald-50 border border-emerald-200 rounded-lg py-2.5 px-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+                  Fulfilled
+                </div>
+                <div className="text-base font-bold text-emerald-800 mt-0.5 tabular-nums">
+                  {formatQty(progress.completedQty)} {unit}
+                </div>
+              </div>
+              <div className="bg-amber-50 border border-amber-200 rounded-lg py-2.5 px-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
+                  Pending
+                </div>
+                <div className="text-base font-bold text-amber-900 mt-0.5 tabular-nums">
+                  {formatQty(progress.remainingQty)} {unit}
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Recorded Firm Allocations */}
-          <div className="space-y-2">
-            <div className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Firm Completions ({allocations.length})
+          {error && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-700 font-medium">
+              {error}
             </div>
+          )}
 
-            {allocations.length === 0 ? (
-              <div className="p-4 rounded-xl border border-dashed border-slate-300 text-center text-xs text-slate-500">
-                No firm fulfillment recorded yet. Add one or more firms below to complete this order.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {allocations.map((alloc) => {
-                  const matchedFirm = firms.find((f) => f.id === alloc.firmId || f.name === alloc.firmName);
-                  const cls = getFirmColorClasses(matchedFirm?.color);
-                  return (
-                    <div
-                      key={alloc.id}
-                      className="p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border ${cls.pill}`}>
-                            {alloc.firmName}
-                          </span>
-                          <span className="font-mono text-xs font-bold text-slate-900">
-                            {formatQty(alloc.quantity)} {progress.unit}
-                          </span>
-                          {alloc.invoiceNumber && (
-                            <span className="font-mono text-[11px] text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
-                              Bill: {alloc.invoiceNumber}
-                            </span>
-                          )}
-                          <span className="font-mono text-[11px] text-slate-500">{alloc.completedDate}</span>
-                        </div>
-                        {alloc.notes && <p className="text-[11px] text-slate-500 truncate">{alloc.notes}</p>}
-                      </div>
-
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveAllocation(alloc.id)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
-                          title="Remove this fulfillment entry"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Add New Firm Fulfillment Form */}
+          {/* Simple Delivery Entry */}
           {canEdit && (
-            <form onSubmit={handleAddAllocation} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Plus className="w-3.5 h-3.5 text-emerald-600" />
-                  Select Firm Completing This Order
-                </span>
-                {progress.remainingQty > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setQty(String(progress.remainingQty))}
-                    className="text-[11px] font-mono font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
-                  >
-                    Fill Remaining ({formatQty(progress.remainingQty)} {progress.unit})
-                  </button>
-                )}
+            <form onSubmit={handleAddDelivery} className="space-y-4">
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-sm font-bold text-slate-800">
+                    Delivered Quantity ({unit})
+                  </label>
+                  {progress.remainingQty > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setQuantity(String(progress.remainingQty))}
+                      className="text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-lg transition-colors"
+                    >
+                      Fill Full Pending ({formatQty(progress.remainingQty)} {unit})
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  placeholder={`Enter quantity in ${unit}`}
+                  className="w-full px-4 py-3 text-base font-semibold bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Completing Firm *
-                  </label>
-                  <select
-                    value={firmId}
-                    onChange={(e) => setFirmId(e.target.value)}
-                    className="w-full text-xs px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 font-semibold"
-                    required
-                  >
-                    {firms.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Qty Completed ({progress.unit}) *
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0.001"
-                    value={qty}
-                    onChange={(e) => setQty(e.target.value)}
-                    placeholder={`e.g. ${progress.remainingQty || 10}`}
-                    className="w-full text-xs px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 font-mono font-bold"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Completion Date
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Delivery Date
                   </label>
                   <input
                     type="date"
-                    value={completedDate}
-                    onChange={(e) => setCompletedDate(e.target.value)}
-                    className="w-full text-xs px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 font-mono"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Note (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="e.g., Vehicle / Challan no."
+                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Invoice / Challan No.
-                  </label>
-                  <input
-                    type="text"
-                    value={invoiceNumber}
-                    onChange={(e) => setInvoiceNumber(e.target.value)}
-                    placeholder="e.g. INV-904"
-                    className="w-full text-xs px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Note
-                  </label>
-                  <input
-                    type="text"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Truck / batch details..."
-                    className="w-full text-xs px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-900"
-                  />
-                </div>
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition-colors"
+                >
+                  Cancel
+                </button>
                 <button
                   type="submit"
-                  className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-xl shadow-sm transition-colors"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Firm Split
+                  <CheckCircle2 className="w-4 h-4" />
+                  {saving ? "Saving..." : "Save Delivery"}
                 </button>
               </div>
             </form>
           )}
-        </div>
 
-        {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50/70 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
-          >
-            Cancel
-          </button>
-          {canEdit && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleSaveAll}
-              className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{saving ? "Saving..." : "Save Firm Fulfillment"}</span>
-            </button>
+          {/* Past Deliveries */}
+          {allocations.length > 0 && (
+            <div className="pt-3 border-t border-slate-200 space-y-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Recorded Deliveries ({allocations.length})
+              </h4>
+              <div className="space-y-2 max-h-44 overflow-y-auto">
+                {allocations.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm"
+                  >
+                    <div>
+                      <span className="font-bold text-slate-900 tabular-nums">
+                        {formatQty(entry.quantity)} {unit}
+                      </span>
+                      {entry.completedDate && (
+                        <span className="text-xs text-slate-500 ml-2">
+                          on {entry.completedDate}
+                        </span>
+                      )}
+                      {entry.notes && (
+                        <p className="text-xs text-slate-600 mt-0.5">{entry.notes}</p>
+                      )}
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleDeleteEntry(entry.id)}
+                        title="Remove delivery entry"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </div>
     </div>
   );
-}
+};
