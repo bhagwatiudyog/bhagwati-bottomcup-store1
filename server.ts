@@ -1,8 +1,19 @@
+import "dotenv/config";
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
+import { GoogleGenAI } from "@google/genai";
 import { db } from "./src/db/index.ts";
-import { purchases, production, users, teamMembers, storeShelves, storeEntries } from "./src/db/schema.ts";
+import {
+  purchases,
+  production,
+  users,
+  teamMembers,
+  storeShelves,
+  storeEntries,
+  orderFirms,
+  tradeOrders,
+} from "./src/db/schema.ts";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import { requireAuth, AuthRequest, requireEditAccess } from "./src/middleware/auth.ts";
 import { initialPurchaseLogs, initialProductionLogs } from "./src/data/sampleData.ts";
@@ -13,13 +24,19 @@ import {
   normalizeToISO,
   normalizeUnitDisplay,
 } from "./src/components/store/utils.ts";
+import {
+  DEFAULT_ORDER_FIRMS,
+  INITIAL_SAMPLE_ORDERS,
+  computeOrderProgress,
+  computeOrderTotals,
+} from "./src/components/orders/utils.ts";
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // Body parser middleware
-  app.use(express.json({ limit: "5mb" }));
+  // Body parser middleware (15mb allows PDF/image document uploads for AI extraction)
+  app.use(express.json({ limit: "15mb" }));
 
   // Verify required schema tables and columns exist on live Cloud SQL deployments.
   // Runtime connections use the restricted SQL_USER role (DML only); DDL is managed
@@ -28,12 +45,15 @@ async function startServer() {
     if (!process.env.SQL_HOST) return;
     const requiredColumns = [
       "users.is_store_seeded",
+      "users.is_orders_seeded",
       "purchases.commission",
       "production.raw_consumed",
       "production.yield_percent",
       "production.product_spec",
       "store_shelves.id",
       "store_entries.id",
+      "order_firms.id",
+      "trade_orders.id",
     ];
     try {
       const result = await db.execute(sql`
@@ -1285,6 +1305,700 @@ async function startServer() {
     } catch (error: any) {
       console.error("POST /api/restore-data failed:", error);
       res.status(500).json({ error: "Failed to restore data", details: error.message });
+    }
+  });
+
+  // -----------------------------------------------------------------
+  // PURCHASE & SALES ORDERS + AI DOCUMENT EXTRACTION API ROUTES
+  // -----------------------------------------------------------------
+
+  const isMissingOrderTableError = (err: any) => {
+    const code = err?.code || err?.cause?.code;
+    return code === "42P01" || code === "42703";
+  };
+
+  const mapDbOrderToClient = (row: typeof tradeOrders.$inferSelect) => {
+    let items = [];
+    let allocations = [];
+    try {
+      items = JSON.parse(row.itemsJson || "[]");
+    } catch {
+      items = [];
+    }
+    try {
+      allocations = JSON.parse(row.allocationsJson || "[]");
+    } catch {
+      allocations = [];
+    }
+    return {
+      id: row.id,
+      orderType: row.orderType === "sales" ? "sales" : "purchase",
+      orderNumber: row.orderNumber,
+      orderDate: row.orderDate,
+      expectedDeliveryDate: row.expectedDeliveryDate || undefined,
+      partyName: row.partyName,
+      partyGstin: row.partyGstin || undefined,
+      primaryFirmId: row.primaryFirmId || undefined,
+      primaryFirmName: row.primaryFirmName,
+      items: Array.isArray(items) ? items : [],
+      allocations: Array.isArray(allocations) ? allocations : [],
+      subtotal: Number(row.subtotal) || 0,
+      taxAmount: Number(row.taxAmount) || 0,
+      totalAmount: Number(row.totalAmount) || 0,
+      status: row.status || "pending",
+      paymentTerms: row.paymentTerms || undefined,
+      paymentStatus: row.paymentStatus || "unpaid",
+      attachmentName: row.attachmentName || undefined,
+      attachmentMimeType: row.attachmentMimeType || undefined,
+      attachmentData: row.attachmentData || undefined,
+      notes: row.notes || undefined,
+      createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : undefined,
+    };
+  };
+
+  const orderSeedLocks = new Map<number, Promise<void>>();
+  const seedOrdersIfEmpty = async (userId: number) => {
+    const active = orderSeedLocks.get(userId);
+    if (active) return active;
+
+    const run = (async () => {
+      try {
+        const existingFirms = await db
+          .select()
+          .from(orderFirms)
+          .where(eq(orderFirms.userId, userId))
+          .limit(1);
+
+        if (existingFirms.length === 0) {
+          await db
+            .insert(orderFirms)
+            .values(
+              DEFAULT_ORDER_FIRMS.map((f) => ({
+                id: `${f.id}-${userId}`,
+                userId,
+                name: f.name,
+                shortCode: f.shortCode || null,
+                gstin: f.gstin || null,
+                color: f.color || "indigo",
+                createdAt: f.createdAt ? new Date(f.createdAt) : new Date(),
+              }))
+            )
+            .onConflictDoNothing();
+        }
+
+        const userRec = await db
+          .select({ isOrdersSeeded: users.isOrdersSeeded })
+          .from(users)
+          .where(eq(users.id, userId))
+          .limit(1);
+
+        if (!userRec[0]?.isOrdersSeeded) {
+          const existingOrders = await db
+            .select({ id: tradeOrders.id })
+            .from(tradeOrders)
+            .where(eq(tradeOrders.userId, userId))
+            .limit(1);
+
+          if (existingOrders.length === 0) {
+            await db
+              .insert(tradeOrders)
+              .values(
+                INITIAL_SAMPLE_ORDERS.map((o) => ({
+                  id: `${o.id}-${userId}`,
+                  userId,
+                  orderType: o.orderType,
+                  orderNumber: o.orderNumber,
+                  orderDate: o.orderDate,
+                  expectedDeliveryDate: o.expectedDeliveryDate || null,
+                  partyName: o.partyName,
+                  partyGstin: o.partyGstin || null,
+                  primaryFirmId: o.primaryFirmId ? `${o.primaryFirmId}-${userId}` : null,
+                  primaryFirmName: o.primaryFirmName,
+                  itemsJson: JSON.stringify(o.items),
+                  allocationsJson: JSON.stringify(
+                    o.allocations.map((a) => ({
+                      ...a,
+                      firmId: `${a.firmId}-${userId}`,
+                    }))
+                  ),
+                  subtotal: o.subtotal,
+                  taxAmount: o.taxAmount,
+                  totalAmount: o.totalAmount,
+                  status: o.status,
+                  paymentTerms: o.paymentTerms || null,
+                  paymentStatus: o.paymentStatus,
+                  notes: o.notes || null,
+                  createdAt: o.createdAt ? new Date(o.createdAt) : new Date(),
+                }))
+              )
+              .onConflictDoNothing();
+          }
+
+          await db.update(users).set({ isOrdersSeeded: true }).where(eq(users.id, userId));
+        }
+      } finally {
+        orderSeedLocks.delete(userId);
+      }
+    })();
+
+    orderSeedLocks.set(userId, run);
+    return run;
+  };
+
+  // POST AI Document Extraction for Purchase / Sales Order PDF or Image
+  app.post("/api/orders/extract", async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
+      if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
+        return res.status(503).json({
+          error: "GEMINI_API_KEY is not configured. Configure it in .env / Secrets or enter details manually.",
+        });
+      }
+
+      const { fileName, mimeType, base64Data, knownFirms } = req.body || {};
+      if (!mimeType || !base64Data || typeof base64Data !== "string") {
+        return res.status(400).json({ error: "Uploaded document data and MIME type are required." });
+      }
+
+      const allowedMimes = [
+        "application/pdf",
+        "image/png",
+        "image/jpeg",
+        "image/jpg",
+        "image/webp",
+        "image/gif",
+      ];
+      const normalizedMime = String(mimeType).toLowerCase() === "image/jpg" ? "image/jpeg" : String(mimeType).toLowerCase();
+      if (!allowedMimes.includes(normalizedMime)) {
+        return res.status(400).json({ error: "Unsupported file format. Please upload a PDF or PNG/JPG/WEBP image." });
+      }
+
+      const cleanBase64 = base64Data.includes(",") ? base64Data.split(",")[1] : base64Data;
+      if (cleanBase64.length > 16 * 1024 * 1024) {
+        return res.status(400).json({ error: "Uploaded file is too large (max ~10 MB)." });
+      }
+
+      const ai = new GoogleGenAI({ apiKey });
+      const firmsHint =
+        Array.isArray(knownFirms) && knownFirms.length > 0
+          ? `Our internal company/firm names are: ${knownFirms.join(", ")}. Match "firmName" to whichever of our firms appears as the buyer (for a Purchase Order) or seller (for a Sales Order), and set "partyName" to the external supplier or customer.`
+          : "";
+
+      const promptText = `You are reading an Indian commercial Purchase Order (PO), Sales Order (SO), Proforma Invoice, or Tax Invoice (${fileName || "document"}).
+Return a single JSON object with these exact keys (use "" for unknown text and 0 for unknown numbers):
+{
+  "orderType": "purchase" or "sales",
+  "orderNumber": string,
+  "orderDate": "YYYY-MM-DD",
+  "expectedDeliveryDate": "YYYY-MM-DD",
+  "partyName": string (the external supplier for purchase orders, or customer/buyer for sales orders),
+  "partyGstin": string,
+  "firmName": string (${firmsHint || "our internal company name if visible"}),
+  "paymentTerms": string,
+  "notes": string,
+  "subtotal": number,
+  "taxAmount": number,
+  "totalAmount": number,
+  "confidenceSummary": string (one short summary sentence),
+  "items": [
+    {
+      "itemName": string,
+      "hsnCode": string,
+      "quantity": number,
+      "unit": string (MT, Kg, Pcs, Boxes, Rolls, Sets, Liters),
+      "rate": number,
+      "taxPercent": number,
+      "lineTotal": number
+    }
+  ]
+}`;
+
+      const modelsToTry = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"];
+      let parsed: any = null;
+      let lastErr: any = null;
+
+      for (const modelName of modelsToTry) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 25000);
+        try {
+          const response = await ai.models.generateContent({
+            model: modelName,
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { text: promptText },
+                  {
+                    inlineData: {
+                      mimeType: normalizedMime,
+                      data: cleanBase64,
+                    },
+                  },
+                ],
+              },
+            ],
+            config: {
+              responseMimeType: "application/json",
+              abortSignal: controller.signal,
+            },
+          });
+          const rawText = (response.text || "")
+            .replace(/^```json\s*/i, "")
+            .replace(/^```\s*/i, "")
+            .replace(/```$/i, "")
+            .trim();
+          if (rawText) {
+            const candidate = JSON.parse(rawText);
+            if (
+              candidate &&
+              (candidate.orderNumber ||
+                candidate.partyName ||
+                (Array.isArray(candidate.items) && candidate.items.length > 0))
+            ) {
+              parsed = candidate;
+              break;
+            }
+            if (!parsed) parsed = candidate;
+          }
+        } catch (err: any) {
+          lastErr = err;
+          console.warn(`Gemini extract attempt with ${modelName} failed:`, err?.message || err);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      if (!parsed) {
+        throw lastErr || new Error("No structured output returned from document analyzer.");
+      }
+
+      const normalizedOrderType = String(parsed.orderType || "")
+        .toLowerCase()
+        .includes("sales")
+        ? "sales"
+        : "purchase";
+
+      res.json({
+        success: true,
+        extracted: {
+          orderType: normalizedOrderType,
+          orderNumber: parsed.orderNumber || "",
+          orderDate: normalizeToISO(parsed.orderDate) || "",
+          expectedDeliveryDate: normalizeToISO(parsed.expectedDeliveryDate) || "",
+          partyName: parsed.partyName || "",
+          partyGstin: parsed.partyGstin || "",
+          firmName: parsed.firmName || "",
+          paymentTerms: parsed.paymentTerms || "",
+          notes: parsed.notes || "",
+          items: Array.isArray(parsed.items)
+            ? parsed.items.map((it: any) => {
+                const qty = Number(it.quantity) || 0;
+                const rate = Number(it.rate) || 0;
+                return {
+                  itemName: String(it.itemName || "").trim() || "Item",
+                  hsnCode: it.hsnCode ? String(it.hsnCode).trim() : "",
+                  quantity: qty > 0 ? qty : 1,
+                  unit: normalizeUnitDisplay(it.unit || "MT"),
+                  rate: rate >= 0 ? rate : 0,
+                  taxPercent:
+                    it.taxPercent !== undefined && !isNaN(Number(it.taxPercent))
+                      ? Number(it.taxPercent)
+                      : 18,
+                  lineTotal: Number(it.lineTotal) || qty * rate,
+                };
+              })
+            : [],
+          subtotal: Number(parsed.subtotal) || 0,
+          taxAmount: Number(parsed.taxAmount) || 0,
+          totalAmount: Number(parsed.totalAmount) || 0,
+          confidenceSummary: parsed.confidenceSummary || "Extracted fields from uploaded document.",
+        },
+      });
+    } catch (error: any) {
+      console.error("POST /api/orders/extract failed:", error);
+      res.status(500).json({
+        error: error?.message || "Failed to extract details from uploaded document.",
+      });
+    }
+  });
+
+  // GET all configured firms for workspace
+  app.get("/api/orders/firms", requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized: Workspace owner not found" });
+      }
+      await seedOrdersIfEmpty(workspaceOwnerId);
+      const firms = await db
+        .select()
+        .from(orderFirms)
+        .where(eq(orderFirms.userId, workspaceOwnerId))
+        .orderBy(orderFirms.createdAt);
+      res.json(firms);
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({
+          code: "TABLES_NOT_READY",
+          error: "Orders tables not pushed to Cloud SQL yet.",
+        });
+      }
+      console.error("GET /api/orders/firms failed:", error);
+      res.status(500).json({ error: "Failed to retrieve firms", details: error.message });
+    }
+  });
+
+  // POST create firm
+  app.post("/api/orders/firms", requireAuth, requireEditAccess, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized: Workspace owner not found" });
+      }
+      const { id, name, shortCode, gstin, color } = req.body;
+      if (!name || !String(name).trim()) {
+        return res.status(400).json({ error: "Firm name is required" });
+      }
+      const firmId =
+        id || `firm-${workspaceOwnerId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const created = await db
+        .insert(orderFirms)
+        .values({
+          id: firmId,
+          userId: workspaceOwnerId,
+          name: String(name).trim(),
+          shortCode: shortCode ? String(shortCode).trim().toUpperCase() : null,
+          gstin: gstin ? String(gstin).trim().toUpperCase() : null,
+          color: color || "indigo",
+        })
+        .returning();
+      res.status(201).json(created[0]);
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Orders tables not ready" });
+      }
+      console.error("POST /api/orders/firms failed:", error);
+      res.status(500).json({ error: "Failed to create firm", details: error.message });
+    }
+  });
+
+  // PUT update firm
+  app.put("/api/orders/firms/:id", requireAuth, requireEditAccess, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { id } = req.params;
+      const { name, shortCode, gstin, color } = req.body;
+      if (name !== undefined && !String(name).trim()) {
+        return res.status(400).json({ error: "Firm name cannot be empty" });
+      }
+      const updated = await db
+        .update(orderFirms)
+        .set({
+          name: name !== undefined ? String(name).trim() : undefined,
+          shortCode: shortCode !== undefined ? (shortCode ? String(shortCode).trim().toUpperCase() : null) : undefined,
+          gstin: gstin !== undefined ? (gstin ? String(gstin).trim().toUpperCase() : null) : undefined,
+          color: color !== undefined ? String(color) : undefined,
+        })
+        .where(and(eq(orderFirms.id, id), eq(orderFirms.userId, workspaceOwnerId)))
+        .returning();
+      if (updated.length === 0) {
+        return res.status(404).json({ error: "Firm not found or unauthorized" });
+      }
+      res.json(updated[0]);
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Orders tables not ready" });
+      }
+      console.error("PUT /api/orders/firms failed:", error);
+      res.status(500).json({ error: "Failed to update firm", details: error.message });
+    }
+  });
+
+  // DELETE firm
+  app.delete("/api/orders/firms/:id", requireAuth, requireEditAccess, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { id } = req.params;
+      const deleted = await db
+        .delete(orderFirms)
+        .where(and(eq(orderFirms.id, id), eq(orderFirms.userId, workspaceOwnerId)))
+        .returning();
+      if (deleted.length === 0) {
+        return res.status(404).json({ error: "Firm not found or unauthorized" });
+      }
+      res.json({ success: true });
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Orders tables not ready" });
+      }
+      console.error("DELETE /api/orders/firms failed:", error);
+      res.status(500).json({ error: "Failed to delete firm", details: error.message });
+    }
+  });
+
+  // GET all orders for workspace
+  app.get("/api/orders", requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      await seedOrdersIfEmpty(workspaceOwnerId);
+      const rows = await db
+        .select()
+        .from(tradeOrders)
+        .where(eq(tradeOrders.userId, workspaceOwnerId))
+        .orderBy(desc(tradeOrders.orderDate), desc(tradeOrders.createdAt));
+      res.json(rows.map(mapDbOrderToClient));
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Orders tables not ready" });
+      }
+      console.error("GET /api/orders failed:", error);
+      res.status(500).json({ error: "Failed to retrieve orders", details: error.message });
+    }
+  });
+
+  // POST create order
+  app.post("/api/orders", requireAuth, requireEditAccess, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const o = req.body;
+      if (!o.orderNumber || !String(o.orderNumber).trim() || !o.partyName || !String(o.partyName).trim()) {
+        return res.status(400).json({ error: "Order number and Party name are required." });
+      }
+      const items = Array.isArray(o.items) ? o.items : [];
+      const allocations = Array.isArray(o.allocations) ? o.allocations : [];
+      const totals = computeOrderTotals(items);
+      const progress = computeOrderProgress({
+        items,
+        allocations,
+        status: o.status || "pending",
+      });
+      const orderId =
+        o.id || `ord-${workspaceOwnerId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+      const created = await db
+        .insert(tradeOrders)
+        .values({
+          id: orderId,
+          userId: workspaceOwnerId,
+          orderType: o.orderType === "sales" ? "sales" : "purchase",
+          orderNumber: String(o.orderNumber).trim(),
+          orderDate: normalizeToISO(o.orderDate) || new Date().toISOString().split("T")[0],
+          expectedDeliveryDate: o.expectedDeliveryDate ? normalizeToISO(o.expectedDeliveryDate) || o.expectedDeliveryDate : null,
+          partyName: String(o.partyName).trim(),
+          partyGstin: o.partyGstin ? String(o.partyGstin).trim().toUpperCase() : null,
+          primaryFirmId: o.primaryFirmId || null,
+          primaryFirmName: String(o.primaryFirmName || "Multi-Firm").trim(),
+          itemsJson: JSON.stringify(items),
+          allocationsJson: JSON.stringify(allocations),
+          subtotal: totals.subtotal,
+          taxAmount: totals.taxAmount,
+          totalAmount: totals.totalAmount,
+          status: progress.derivedStatus,
+          paymentTerms: o.paymentTerms ? String(o.paymentTerms).trim() : null,
+          paymentStatus: o.paymentStatus || "unpaid",
+          attachmentName: o.attachmentName || null,
+          attachmentMimeType: o.attachmentMimeType || null,
+          attachmentData: o.attachmentData || null,
+          notes: o.notes ? String(o.notes).trim() : null,
+        })
+        .returning();
+
+      res.status(201).json(mapDbOrderToClient(created[0]));
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Orders tables not ready" });
+      }
+      console.error("POST /api/orders failed:", error);
+      res.status(500).json({ error: "Failed to create order", details: error.message });
+    }
+  });
+
+  // PUT update order
+  app.put("/api/orders/:id", requireAuth, requireEditAccess, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { id } = req.params;
+      const o = req.body;
+      const items = Array.isArray(o.items) ? o.items : [];
+      const allocations = Array.isArray(o.allocations) ? o.allocations : [];
+      const totals = computeOrderTotals(items);
+      const progress = computeOrderProgress({
+        items,
+        allocations,
+        status: o.status || "pending",
+      });
+
+      const updated = await db
+        .update(tradeOrders)
+        .set({
+          orderType: o.orderType === "sales" ? "sales" : "purchase",
+          orderNumber: String(o.orderNumber || "").trim(),
+          orderDate: normalizeToISO(o.orderDate) || o.orderDate,
+          expectedDeliveryDate: o.expectedDeliveryDate ? normalizeToISO(o.expectedDeliveryDate) || o.expectedDeliveryDate : null,
+          partyName: String(o.partyName || "").trim(),
+          partyGstin: o.partyGstin ? String(o.partyGstin).trim().toUpperCase() : null,
+          primaryFirmId: o.primaryFirmId || null,
+          primaryFirmName: String(o.primaryFirmName || "Multi-Firm").trim(),
+          itemsJson: JSON.stringify(items),
+          allocationsJson: JSON.stringify(allocations),
+          subtotal: totals.subtotal,
+          taxAmount: totals.taxAmount,
+          totalAmount: totals.totalAmount,
+          status: progress.derivedStatus,
+          paymentTerms: o.paymentTerms ? String(o.paymentTerms).trim() : null,
+          paymentStatus: o.paymentStatus || "unpaid",
+          attachmentName: o.attachmentName !== undefined ? (o.attachmentName || null) : undefined,
+          attachmentMimeType: o.attachmentMimeType !== undefined ? (o.attachmentMimeType || null) : undefined,
+          attachmentData: o.attachmentData !== undefined ? (o.attachmentData || null) : undefined,
+          notes: o.notes ? String(o.notes).trim() : null,
+        })
+        .where(and(eq(tradeOrders.id, id), eq(tradeOrders.userId, workspaceOwnerId)))
+        .returning();
+
+      if (updated.length === 0) {
+        return res.status(404).json({ error: "Order not found or unauthorized" });
+      }
+      res.json(mapDbOrderToClient(updated[0]));
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Orders tables not ready" });
+      }
+      console.error("PUT /api/orders failed:", error);
+      res.status(500).json({ error: "Failed to update order", details: error.message });
+    }
+  });
+
+  // DELETE order
+  app.delete("/api/orders/:id", requireAuth, requireEditAccess, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { id } = req.params;
+      const deleted = await db
+        .delete(tradeOrders)
+        .where(and(eq(tradeOrders.id, id), eq(tradeOrders.userId, workspaceOwnerId)))
+        .returning();
+      if (deleted.length === 0) {
+        return res.status(404).json({ error: "Order not found or unauthorized" });
+      }
+      res.json({ success: true });
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Orders tables not ready" });
+      }
+      console.error("DELETE /api/orders failed:", error);
+      res.status(500).json({ error: "Failed to delete order", details: error.message });
+    }
+  });
+
+  // POST import Orders & Firms JSON backup
+  app.post("/api/orders/import", requireAuth, requireEditAccess, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { firms: importedFirms, orders: importedOrders } = req.body;
+      if (!Array.isArray(importedFirms) || !Array.isArray(importedOrders)) {
+        return res.status(400).json({ error: "Expected firms and orders arrays" });
+      }
+      const ts = Date.now();
+      const result = await db.transaction(async (tx) => {
+        await tx.delete(tradeOrders).where(eq(tradeOrders.userId, workspaceOwnerId));
+        await tx.delete(orderFirms).where(eq(orderFirms.userId, workspaceOwnerId));
+
+        const firmIdMap = new Map<string, string>();
+        let insertedFirms: any[] = [];
+        if (importedFirms.length > 0) {
+          const firmRows = importedFirms.map((f: any, idx: number) => {
+            const newId = `firm-imp-${workspaceOwnerId}-${ts}-${idx}`;
+            if (f.id) firmIdMap.set(String(f.id), newId);
+            return {
+              id: newId,
+              userId: workspaceOwnerId,
+              name: String(f.name || `Firm ${idx + 1}`).trim(),
+              shortCode: f.shortCode ? String(f.shortCode).trim().toUpperCase() : null,
+              gstin: f.gstin ? String(f.gstin).trim().toUpperCase() : null,
+              color: f.color || "indigo",
+            };
+          });
+          insertedFirms = await tx.insert(orderFirms).values(firmRows).returning();
+        }
+
+        let insertedOrders: any[] = [];
+        if (importedOrders.length > 0) {
+          const orderRows = importedOrders.map((o: any, idx: number) => {
+            const items = Array.isArray(o.items) ? o.items : [];
+            const allocations = Array.isArray(o.allocations)
+              ? o.allocations.map((a: any) => ({
+                  ...a,
+                  firmId: a.firmId && firmIdMap.has(String(a.firmId)) ? firmIdMap.get(String(a.firmId))! : a.firmId,
+                }))
+              : [];
+            const totals = computeOrderTotals(items);
+            const progress = computeOrderProgress({
+              items,
+              allocations,
+              status: o.status || "pending",
+            });
+            return {
+              id: `ord-imp-${workspaceOwnerId}-${ts}-${idx}`,
+              userId: workspaceOwnerId,
+              orderType: o.orderType === "sales" ? "sales" : "purchase",
+              orderNumber: String(o.orderNumber || `ORD-${idx + 1}`).trim(),
+              orderDate: normalizeToISO(o.orderDate) || new Date().toISOString().split("T")[0],
+              expectedDeliveryDate: o.expectedDeliveryDate ? normalizeToISO(o.expectedDeliveryDate) || o.expectedDeliveryDate : null,
+              partyName: String(o.partyName || "Party").trim(),
+              partyGstin: o.partyGstin ? String(o.partyGstin).trim().toUpperCase() : null,
+              primaryFirmId:
+                o.primaryFirmId && firmIdMap.has(String(o.primaryFirmId))
+                  ? firmIdMap.get(String(o.primaryFirmId))!
+                  : null,
+              primaryFirmName: String(o.primaryFirmName || "Multi-Firm").trim(),
+              itemsJson: JSON.stringify(items),
+              allocationsJson: JSON.stringify(allocations),
+              subtotal: totals.subtotal,
+              taxAmount: totals.taxAmount,
+              totalAmount: totals.totalAmount,
+              status: progress.derivedStatus,
+              paymentTerms: o.paymentTerms || null,
+              paymentStatus: o.paymentStatus || "unpaid",
+              attachmentName: o.attachmentName || null,
+              attachmentMimeType: o.attachmentMimeType || null,
+              attachmentData: o.attachmentData || null,
+              notes: o.notes || null,
+            };
+          });
+          insertedOrders = await tx.insert(tradeOrders).values(orderRows).returning();
+        }
+
+        await tx.update(users).set({ isOrdersSeeded: true }).where(eq(users.id, workspaceOwnerId));
+        return { firms: insertedFirms, orders: insertedOrders.map(mapDbOrderToClient) };
+      });
+      res.json({ success: true, ...result });
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Orders tables not ready" });
+      }
+      console.error("POST /api/orders/import failed:", error);
+      res.status(500).json({ error: "Failed to import orders backup", details: error.message });
     }
   });
 

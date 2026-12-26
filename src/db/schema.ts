@@ -8,6 +8,7 @@ export const users = pgTable('users', {
   email: text('email').notNull(),
   isSeeded: boolean('is_seeded').default(false).notNull(),
   isStoreSeeded: boolean('is_store_seeded').default(false).notNull(),
+  isOrdersSeeded: boolean('is_orders_seeded').default(false).notNull(),
   websiteUrl: text('website_url'), // Custom team website URL
   createdAt: timestamp('created_at').defaultNow(),
 });
@@ -76,6 +77,48 @@ export const storeEntries = pgTable('store_entries', {
   createdAt: timestamp('created_at').defaultNow(),
 });
 
+// Define the 'order_firms' table with a foreign key to 'users'.
+export const orderFirms = pgTable('order_firms', {
+  id: text('id').primaryKey(),
+  userId: integer('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  name: text('name').notNull(),
+  shortCode: text('short_code'),
+  gstin: text('gstin'),
+  color: text('color').default('indigo').notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+// Define the 'trade_orders' table for Purchase & Sales Orders across multiple firms.
+export const tradeOrders = pgTable('trade_orders', {
+  id: text('id').primaryKey(),
+  userId: integer('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  orderType: text('order_type').notNull(), // 'purchase' | 'sales'
+  orderNumber: text('order_number').notNull(),
+  orderDate: text('order_date').notNull(), // YYYY-MM-DD
+  expectedDeliveryDate: text('expected_delivery_date'),
+  partyName: text('party_name').notNull(),
+  partyGstin: text('party_gstin'),
+  primaryFirmId: text('primary_firm_id'),
+  primaryFirmName: text('primary_firm_name').notNull(),
+  itemsJson: text('items_json').notNull(),
+  allocationsJson: text('allocations_json').notNull(),
+  subtotal: doublePrecision('subtotal').notNull(),
+  taxAmount: doublePrecision('tax_amount').notNull(),
+  totalAmount: doublePrecision('total_amount').notNull(),
+  status: text('status').default('pending').notNull(), // 'pending' | 'partial' | 'completed' | 'cancelled'
+  paymentTerms: text('payment_terms'),
+  paymentStatus: text('payment_status').default('unpaid').notNull(), // 'unpaid' | 'partial' | 'paid'
+  attachmentName: text('attachment_name'),
+  attachmentMimeType: text('attachment_mime_type'),
+  attachmentData: text('attachment_data'),
+  notes: text('notes'),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
 // Define relationships for the 'users' table.
 export const usersRelations = relations(users, ({ many }) => ({
   purchases: many(purchases),
@@ -83,6 +126,22 @@ export const usersRelations = relations(users, ({ many }) => ({
   teamMembers: many(teamMembers),
   storeShelves: many(storeShelves),
   storeEntries: many(storeEntries),
+  orderFirms: many(orderFirms),
+  tradeOrders: many(tradeOrders),
+}));
+
+export const orderFirmsRelations = relations(orderFirms, ({ one }) => ({
+  author: one(users, {
+    fields: [orderFirms.userId],
+    references: [users.id],
+  }),
+}));
+
+export const tradeOrdersRelations = relations(tradeOrders, ({ one }) => ({
+  author: one(users, {
+    fields: [tradeOrders.userId],
+    references: [users.id],
+  }),
 }));
 
 // Define relationships for the 'purchases' table.

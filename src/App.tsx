@@ -17,6 +17,7 @@ import {
   X,
   ExternalLink,
   Boxes,
+  ClipboardList,
 } from "lucide-react";
 import { onAuthStateChanged, getRedirectResult, signOut, User as FirebaseUser } from "firebase/auth";
 import { auth } from "./lib/firebase.ts";
@@ -28,6 +29,7 @@ import ProductionCharts from "./components/ProductionCharts";
 import ProcurementSummary from "./components/ProcurementSummary";
 import LogsTable from "./components/LogsTable";
 import StoreRoomManagement from "./components/StoreRoomManagement";
+import OrdersManagement from "./components/OrdersManagement";
 import AuthModal from "./components/AuthModal";
 import {
   getFinishedOutput,
@@ -37,8 +39,8 @@ import {
   formatLocalISO,
 } from "./utils/production";
 export default function App() {
-  // Navigation state (Factory Operations vs Store Room Management)
-  const [activeTab, setActiveTab] = useState<"operations" | "store-room">("operations");
+  // Navigation state (Factory Operations vs Store Room Management vs Purchase & Sales Orders)
+  const [activeTab, setActiveTab] = useState<"operations" | "store-room" | "orders">("operations");
 
   // Auth state - default supervisor session to true so user always has instant access
   const [user, setUser] = useState<FirebaseUser | null>(null);
@@ -861,6 +863,23 @@ export default function App() {
               <span className="sm:hidden">Store</span>
               <span className="hidden sm:inline">Store Room</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("orders");
+                setNavHidden(false);
+              }}
+              className={`flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-1 rounded-lg font-semibold text-xs transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === "orders"
+                  ? "bg-white text-slate-950 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <ClipboardList className={`w-3.5 h-3.5 shrink-0 ${activeTab === "orders" ? "text-emerald-600" : ""}`} />
+              <span className="sm:hidden">Orders</span>
+              <span className="hidden sm:inline">PO &amp; Sales</span>
+            </button>
           </div>
 
           {/* Compact Utility Icons & Auth Status */}
@@ -978,6 +997,15 @@ export default function App() {
               canEdit={workspaceInfo?.canEdit !== false}
               isCollaborative={workspaceInfo?.isCollaborative}
               ownerEmail={workspaceInfo?.ownerEmail}
+            />
+          </div>
+        )}
+
+        {activeTab === 'orders' && (
+          <div className="w-full">
+            <OrdersManagement
+              user={user}
+              canEdit={workspaceInfo?.canEdit !== false}
             />
           </div>
         )}
