@@ -1,4 +1,4 @@
-import { FileText, Printer, X, Download, Building2 } from "lucide-react";
+import { FileText, Printer, X, Download, Building2, MessageCircle } from "lucide-react";
 import { OrderFirm, TradeOrder } from "./types";
 import { computeOrderProgress, formatINR, formatQty, getFirmColorClasses } from "./utils";
 
@@ -6,9 +6,10 @@ interface OrderDetailModalProps {
   order: TradeOrder | null;
   firms: OrderFirm[];
   onClose: () => void;
+  onShareWhatsApp?: (order: TradeOrder) => void;
 }
 
-export default function OrderDetailModal({ order, firms, onClose }: OrderDetailModalProps) {
+export default function OrderDetailModal({ order, firms, onClose, onShareWhatsApp }: OrderDetailModalProps) {
   if (!order) return null;
   const progress = computeOrderProgress(order);
   const isImageAttachment =
@@ -50,6 +51,19 @@ export default function OrderDetailModal({ order, firms, onClose }: OrderDetailM
           </div>
 
           <div className="flex items-center gap-1.5">
+            {onShareWhatsApp && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onShareWhatsApp(order);
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                WhatsApp
+              </button>
+            )}
             <button
               type="button"
               onClick={() => window.print()}

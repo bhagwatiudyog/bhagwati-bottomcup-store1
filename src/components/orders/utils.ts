@@ -302,3 +302,76 @@ export function getFirmColorClasses(color?: string) {
   }
   return FIRM_BADGE_CLASSES.indigo;
 }
+
+export function buildOrderWhatsAppMessage(order: TradeOrder): string {
+  const isPO = order.orderType === "purchase";
+  const progress = computeOrderProgress(order);
+  const lines: string[] = [
+    isPO ? `*PURCHASE ORDER CONFIRMATION*` : `*SALES ORDER CONFIRMATION*`,
+    `Order No: *${order.orderNumber}*`,
+    `Date: ${order.orderDate}${order.expectedDeliveryDate ? ` | Expected Delivery: ${order.expectedDeliveryDate}` : ""}`,
+    `Party: *${order.partyName}*${order.partyGstin ? ` (GSTIN: ${order.partyGstin})` : ""}`,
+    `Firm: *${order.primaryFirmName}*`,
+    ``,
+    `*Order Items:*`,
+  ];
+
+  order.items.forEach((it, idx) => {
+    const lineAmt = (Number(it.quantity) || 0) * (Number(it.rate) || 0);
+    const ratePart = Number(it.rate) > 0 ? ` @ ${formatINR(it.rate)}/${it.unit}` : "";
+    const gstPart = Number(it.taxPercent) > 0 ? ` (+${it.taxPercent}% GST)` : "";
+    lines.push(
+      `${idx + 1}. ${it.itemName} — *${formatQty(it.quantity)} ${it.unit}*${ratePart}${gstPart}${
+        lineAmt > 0 ? ` = ${formatINR(lineAmt)}` : ""
+      }`
+    );
+  });
+
+  if (order.totalAmount > 0) {
+    lines.push(
+      ``,
+      `Subtotal: ${formatINR(order.subtotal)} | GST: ${formatINR(order.taxAmount)}`,
+      `*Grand Total: ${formatINR(order.totalAmount)}*`
+    );
+  }
+
+  if (order.allocations.length > 0) {
+    lines.push(``, `*Firm-wise Fulfillment (${progress.percent.toFixed(0)}%):*`);
+    order.allocations.forEach((a) => {
+      lines.push(
+        `• ${a.firmName}: ${formatQty(a.quantity)} ${progress.unit} (${a.completedDate}${
+          a.invoiceNumber ? `, Bill ${a.invoiceNumber}` : ""
+        })`
+      );
+    });
+    if (progress.remainingQty > 0) {
+      lines.push(`Remaining: ${formatQty(progress.remainingQty)} ${progress.unit}`);
+    }
+  }
+
+  if (order.paymentTerms) {
+    lines.push(``, `Payment Terms: ${order.paymentTerms}`);
+  }
+  if (order.notes) {
+    lines.push(`Notes: ${order.notes}`);
+  }
+
+  lines.push(
+    ``,
+    isPO
+      ? `Kindly confirm this Purchase Order and share the dispatch schedule.`
+      : `Thank you for your business! Your Sales Order is confirmed.`
+  );
+
+  return lines.join("\n");
+}
+
+export function buildWhatsAppShareUrl(message: string, phone?: string): string {
+  const digits = (phone || "").replace(/\D/g, "");
+  const normalizedPhone =
+    digits.length === 10 ? `91${digits}` : digits.length > 10 ? digits : "";
+  const encoded = encodeURIComponent(message);
+  return normalizedPhone
+    ? `https://wa.me/${normalizedPhone}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`;
+}

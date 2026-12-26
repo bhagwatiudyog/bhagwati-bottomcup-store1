@@ -20,6 +20,7 @@ import {
   RefreshCw,
   ShoppingBag,
   TrendingUp,
+  MessageCircle,
 } from "lucide-react";
 import {
   FirmFulfillmentAllocation,
@@ -42,6 +43,7 @@ import FirmsManagerModal from "./orders/FirmsManagerModal";
 import OrderEntryModal from "./orders/OrderEntryModal";
 import OrderFulfillModal from "./orders/OrderFulfillModal";
 import OrderDetailModal from "./orders/OrderDetailModal";
+import WhatsAppShareModal from "./orders/WhatsAppShareModal";
 import { formatLocalISO } from "../utils/production";
 
 interface OrdersManagementProps {
@@ -124,6 +126,7 @@ export default function OrdersManagement({
   const [editingOrder, setEditingOrder] = useState<TradeOrder | null>(null);
   const [fulfillingOrder, setFulfillingOrder] = useState<TradeOrder | null>(null);
   const [viewingOrder, setViewingOrder] = useState<TradeOrder | null>(null);
+  const [sharingOrder, setSharingOrder] = useState<TradeOrder | null>(null);
   const [orderToDelete, setOrderToDelete] = useState<TradeOrder | null>(null);
 
   const getAuthHeaders = useCallback(async () => {
@@ -1128,6 +1131,15 @@ export default function OrdersManagement({
                         )}
                         <button
                           type="button"
+                          onClick={() => setSharingOrder(order)}
+                          className="px-2 py-1 rounded-lg bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-700 border border-emerald-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                          title="Share order confirmation on WhatsApp"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                          <span>WhatsApp</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setViewingOrder(order)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer"
                           title="View / Print / Attachment"
@@ -1213,6 +1225,13 @@ export default function OrdersManagement({
         order={viewingOrder}
         firms={firms}
         onClose={() => setViewingOrder(null)}
+        onShareWhatsApp={(o) => setSharingOrder(o)}
+      />
+
+      <WhatsAppShareModal
+        order={sharingOrder}
+        onClose={() => setSharingOrder(null)}
+        onCopied={(msg) => showToast(msg, "success")}
       />
 
       {orderToDelete && (
