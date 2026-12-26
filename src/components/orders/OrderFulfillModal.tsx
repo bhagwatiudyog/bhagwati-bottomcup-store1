@@ -37,8 +37,11 @@ export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    setAllocations(order?.allocations || []);
+  }, [order]);
+
+  useEffect(() => {
     if (!order) return;
-    setAllocations(order.allocations || []);
     setDeliveryParty("");
     setDate(getTodayISO());
     setNote("");
@@ -47,7 +50,8 @@ export const OrderFulfillModal: React.FC<OrderFulfillModalProps> = ({
     setQuantity(prog.remainingQty > 0 ? String(prog.remainingQty) : "");
     const itemRate = Number(order.items[0]?.rate) || 0;
     setDeliveryRate(itemRate > 0 ? String(itemRate) : "");
-  }, [order]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.id]);
 
   if (!order) return null;
 

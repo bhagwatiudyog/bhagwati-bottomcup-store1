@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { User as FirebaseUser } from "firebase/auth";
 import {
   Plus,
@@ -86,7 +86,7 @@ function summarizePendingByType(
   let orderCount = 0;
 
   for (const order of orders) {
-    if (order.orderType !== type) continue;
+    if (order.orderType !== type || order.status === "cancelled") continue;
     const prog = computeOrderProgress(order);
     if (prog.remainingQty > 0) {
       orderCount++;
@@ -96,7 +96,7 @@ function summarizePendingByType(
   }
 
   if (byUnit.size === 0) {
-    return { display: "0 MT", orderCount: 0 };
+    return { display: "0", orderCount: 0 };
   }
 
   const parts = Array.from(byUnit.entries()).map(
@@ -129,12 +129,27 @@ export default function OrdersManagement({
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "completed">("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Active modals & inline confirmations
-  const [fulfillingOrder, setFulfillingOrder] = useState<TradeOrder | null>(null);
-  const [sharingOrder, setSharingOrder] = useState<TradeOrder | null>(null);
-  const [editingOrder, setEditingOrder] = useState<TradeOrder | null>(null);
+  // Active modals & inline confirmations (derived by ID to prevent stale snapshots)
+  const [fulfillingOrderId, setFulfillingOrderId] = useState<string | null>(null);
+  const [sharingOrderId, setSharingOrderId] = useState<string | null>(null);
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [cloudSyncWarning, setCloudSyncWarning] = useState<string | null>(null);
+
+  const fulfillingOrder = useMemo(
+    () => orders.find((o) => o.id === fulfillingOrderId) || null,
+    [orders, fulfillingOrderId]
+  );
+  const sharingOrder = useMemo(
+    () => orders.find((o) => o.id === sharingOrderId) || null,
+    [orders, sharingOrderId]
+  );
+  const editingOrder = useMemo(
+    () => orders.find((o) => o.id === editingOrderId) || null,
+    [orders, editingOrderId]
+  );
 
   // Feedback toast
   const [toast, setToast] = useState<{
@@ -144,12 +159,15 @@ export default function OrdersManagement({
 
   const partyInputRef = useRef<HTMLInputElement | null>(null);
 
-  const notify = (
-    message: string,
-    type: "success" | "info" | "warning" | "error" = "success"
-  ) => {
-    setToast({ message, type });
-  };
+  const notify = useCallback(
+    (
+      message: string,
+      type: "success" | "info" | "warning" | "error" = "success"
+    ) => {
+      setToast({ message, type });
+    },
+    []
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -158,50 +176,50 @@ export default function OrdersManagement({
   }, [toast]);
 
   // Sync with Cloud SQL when signed in
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchCloudOrders() {
-      if (!user) {
-        setSyncMode("local");
-        setOrders(loadLocalOrders());
-        return;
-      }
-
-      setLoadingCloud(true);
-      try {
-        const token = await user.getIdToken();
-        const res = await fetch("/api/orders", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (res.status === 503) {
-          if (!cancelled) {
-            setSyncMode("local");
-            setOrders(loadLocalOrders());
-          }
-          return;
-        }
-        if (!res.ok) throw new Error("Failed to load orders");
-        const data = await res.json();
-        if (!cancelled && Array.isArray(data)) {
-          setOrders(data);
-          setSyncMode("cloud");
-        }
-      } catch {
-        if (!cancelled) {
-          setSyncMode("local");
-          setOrders(loadLocalOrders());
-        }
-      } finally {
-        if (!cancelled) setLoadingCloud(false);
-      }
+  const loadCloudOrders = useCallback(async () => {
+    if (!user) {
+      setSyncMode("local");
+      setCloudSyncWarning(null);
+      setOrders(loadLocalOrders());
+      return;
     }
 
-    fetchCloudOrders();
-    return () => {
-      cancelled = true;
-    };
+    setLoadingCloud(true);
+    setCloudSyncWarning(null);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch("/api/orders", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 503) {
+        setSyncMode("local");
+        setOrders(loadLocalOrders());
+        setCloudSyncWarning(
+          "Cloud orders database is not ready yet — currently showing local browser orders."
+        );
+        return;
+      }
+      if (!res.ok) throw new Error("Failed to load orders from server");
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        setOrders(data);
+        setSyncMode("cloud");
+        setCloudSyncWarning(null);
+      }
+    } catch {
+      setSyncMode("local");
+      setOrders(loadLocalOrders());
+      setCloudSyncWarning(
+        "Could not connect to Cloud sync. Changes are temporarily saved on this device."
+      );
+    } finally {
+      setLoadingCloud(false);
+    }
   }, [user]);
+
+  useEffect(() => {
+    loadCloudOrders();
+  }, [loadCloudOrders]);
 
   // Autocomplete lists from existing orders
   const knownParties = useMemo(() => {
@@ -249,23 +267,29 @@ export default function OrdersManagement({
     for (const order of orders) {
       const prog = computeOrderProgress(order);
       const isComp = prog.derivedStatus === "completed";
+      const isCancelled = order.status === "cancelled";
       if (order.orderType === "purchase") poCount++;
       else soCount++;
       if (isComp) compCount++;
-      else pendCount++;
+      else if (!isCancelled) pendCount++;
 
       if (typeFilter !== "all" && order.orderType !== typeFilter) continue;
-      if (statusFilter === "pending" && isComp) continue;
+      if (statusFilter === "pending" && (isComp || isCancelled)) continue;
       if (statusFilter === "completed" && !isComp) continue;
 
       if (q) {
         const itemNames = order.items.map((i) => i.itemName).join(" ").toLowerCase();
         const notesText = (order.notes || "").toLowerCase();
+        const deliveryParties = (order.allocations || [])
+          .map((a) => `${a.deliveryParty || ""} ${a.firmName || ""}`)
+          .join(" ")
+          .toLowerCase();
         const match =
           order.partyName.toLowerCase().includes(q) ||
           itemNames.includes(q) ||
           order.orderNumber.toLowerCase().includes(q) ||
-          notesText.includes(q);
+          notesText.includes(q) ||
+          deliveryParties.includes(q);
         if (!match) continue;
       }
 
@@ -444,7 +468,8 @@ export default function OrdersManagement({
   };
 
   const handleDeleteOrder = async (orderId: string) => {
-    if (!canEdit) return;
+    if (!canEdit || deletingId) return;
+    setDeletingId(orderId);
     try {
       if (syncMode === "cloud" && user) {
         const token = await user.getIdToken();
@@ -462,9 +487,15 @@ export default function OrdersManagement({
         return next;
       });
       setConfirmDeleteId(null);
+      if (expandedOrderId === orderId) setExpandedOrderId(null);
+      if (fulfillingOrderId === orderId) setFulfillingOrderId(null);
+      if (sharingOrderId === orderId) setSharingOrderId(null);
+      if (editingOrderId === orderId) setEditingOrderId(null);
       notify("Order removed.", "info");
     } catch (err: any) {
       notify(err?.message || "Failed to remove order.", "error");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -499,6 +530,21 @@ export default function OrdersManagement({
           <option key={p} value={p} />
         ))}
       </datalist>
+
+      {/* Cloud Sync Warning (only when signed in & fallback triggered) */}
+      {cloudSyncWarning && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm font-medium">
+          <span>{cloudSyncWarning}</span>
+          <button
+            type="button"
+            onClick={loadCloudOrders}
+            disabled={loadingCloud}
+            className="px-3.5 py-1.5 rounded-xl bg-amber-900 text-white text-xs font-bold hover:bg-amber-800 disabled:opacity-50"
+          >
+            {loadingCloud ? "Retrying..." : "Retry Cloud Sync"}
+          </button>
+        </div>
+      )}
 
       {/* Seamless 1-Step Order Entry Card */}
       <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
@@ -542,7 +588,7 @@ export default function OrdersManagement({
               type="button"
               disabled={!canEdit}
               onClick={() => setOrderType("purchase")}
-              className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 text-base font-bold transition-all ${
+              className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 text-base font-bold ${
                 orderType === "purchase"
                   ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
                   : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
@@ -555,7 +601,7 @@ export default function OrdersManagement({
               type="button"
               disabled={!canEdit}
               onClick={() => setOrderType("sales")}
-              className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 text-base font-bold transition-all ${
+              className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 text-base font-bold ${
                 orderType === "sales"
                   ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
                   : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
@@ -907,23 +953,17 @@ export default function OrdersManagement({
                   className="transition-colors"
                 >
                   <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() =>
-                      setExpandedOrderId((prev) => (prev === order.id ? null : order.id))
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setExpandedOrderId((prev) => (prev === order.id ? null : order.id));
-                      }
-                    }}
-                    className={`p-5 cursor-pointer flex flex-col xl:flex-row xl:items-center justify-between gap-4 transition-colors ${
+                    className={`p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 transition-colors ${
                       isExpanded ? "bg-indigo-50/40" : "hover:bg-slate-50/70"
                     }`}
                   >
-                    {/* Left: Type + Party + Product + Rate */}
-                    <div className="min-w-0 flex-1 space-y-1.5">
+                    {/* Left (clickable to toggle history): Type + Party + Product + Rate */}
+                    <div
+                      onClick={() =>
+                        setExpandedOrderId((prev) => (prev === order.id ? null : order.id))
+                      }
+                      className="min-w-0 flex-1 space-y-1.5 cursor-pointer"
+                    >
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border ${
@@ -957,7 +997,15 @@ export default function OrdersManagement({
                           </span>
                         )}
 
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50/70 border border-indigo-200/80">
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedOrderId((prev) => (prev === order.id ? null : order.id));
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100 border border-indigo-200/80 transition-colors"
+                        >
                           <History className="w-3.5 h-3.5" />
                           History ({order.allocations.length})
                           {isExpanded ? (
@@ -965,7 +1013,7 @@ export default function OrdersManagement({
                           ) : (
                             <ChevronDown className="w-3.5 h-3.5" />
                           )}
-                        </span>
+                        </button>
                       </div>
 
                       <h3 className="text-lg font-bold text-slate-900 truncate">
@@ -995,11 +1043,13 @@ export default function OrdersManagement({
                     </div>
 
                     {/* Middle: Ordered | Fulfilled | Pending right beside each order */}
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0 cursor-default"
-                    >
-                      <div className="grid grid-cols-3 gap-2 text-center min-w-[290px]">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0">
+                      <div
+                        onClick={() =>
+                          setExpandedOrderId((prev) => (prev === order.id ? null : order.id))
+                        }
+                        className="grid grid-cols-3 gap-2 text-center min-w-[290px] cursor-pointer"
+                      >
                         <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                           <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
                             Ordered
@@ -1047,7 +1097,7 @@ export default function OrdersManagement({
                         {canEdit && (
                           <button
                             type="button"
-                            onClick={() => setFulfillingOrder(order)}
+                            onClick={() => setFulfillingOrderId(order.id)}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors"
                           >
                             <Truck className="w-4 h-4" />
@@ -1057,7 +1107,7 @@ export default function OrdersManagement({
 
                         <button
                           type="button"
-                          onClick={() => setSharingOrder(order)}
+                          onClick={() => setSharingOrderId(order.id)}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors"
                         >
                           <ImageIcon className="w-4 h-4" />
@@ -1068,7 +1118,7 @@ export default function OrdersManagement({
                           <>
                             <button
                               type="button"
-                              onClick={() => setEditingOrder(order)}
+                              onClick={() => setEditingOrderId(order.id)}
                               title="Edit Order"
                               aria-label="Edit Order"
                               className="p-2.5 text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition-colors"
@@ -1080,10 +1130,11 @@ export default function OrdersManagement({
                               <div className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
                                 <button
                                   type="button"
+                                  disabled={deletingId === order.id}
                                   onClick={() => handleDeleteOrder(order.id)}
-                                  className="text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 px-2.5 py-1 rounded-lg"
+                                  className="text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 px-2.5 py-1 rounded-lg"
                                 >
-                                  Delete
+                                  {deletingId === order.id ? "..." : "Delete"}
                                 </button>
                                 <button
                                   type="button"
@@ -1121,7 +1172,7 @@ export default function OrdersManagement({
                         {canEdit && (
                           <button
                             type="button"
-                            onClick={() => setFulfillingOrder(order)}
+                            onClick={() => setFulfillingOrderId(order.id)}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors"
                           >
                             <Truck className="w-3.5 h-3.5" />
@@ -1197,14 +1248,14 @@ export default function OrdersManagement({
         order={fulfillingOrder}
         canEdit={canEdit}
         knownParties={knownParties}
-        onClose={() => setFulfillingOrder(null)}
+        onClose={() => setFulfillingOrderId(null)}
         onSaveAllocations={handleSaveDeliveries}
       />
 
       {/* Image Share Modal */}
       <OrderImageShareModal
         order={sharingOrder}
-        onClose={() => setSharingOrder(null)}
+        onClose={() => setSharingOrderId(null)}
         onNotify={notify}
       />
 
@@ -1212,10 +1263,10 @@ export default function OrdersManagement({
       {editingOrder && (
         <SimpleEditOrderModal
           order={editingOrder}
-          onClose={() => setEditingOrder(null)}
+          onClose={() => setEditingOrderId(null)}
           onSave={async (updated) => {
             await persistOrderUpdate(updated);
-            setEditingOrder(null);
+            setEditingOrderId(null);
             notify(`Updated order for ${updated.partyName}.`, "success");
           }}
         />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image as ImageIcon, Copy, Check, Download, Share2, X } from "lucide-react";
 import { TradeOrder } from "./types";
 import { generateOrderImage } from "./orderImage";
@@ -19,6 +19,8 @@ export default function OrderImageShareModal({
   const [fileName, setFileName] = useState<string>("order_slip.png");
   const [copied, setCopied] = useState(false);
   const [canNativeShareFile, setCanNativeShareFile] = useState(false);
+  const onNotifyRef = useRef(onNotify);
+  onNotifyRef.current = onNotify;
 
   useEffect(() => {
     if (!order) return;
@@ -44,13 +46,13 @@ export default function OrderImageShareModal({
       })
       .catch((err) => {
         console.error("Failed to generate order image:", err);
-        onNotify?.("Could not generate order image.", "error");
+        onNotifyRef.current?.("Could not generate order image.", "error");
       });
 
     return () => {
       active = false;
     };
-  }, [order, onNotify]);
+  }, [order]);
 
   if (!order) return null;
 
