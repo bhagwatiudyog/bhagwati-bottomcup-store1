@@ -13,6 +13,7 @@ import {
   storeEntries,
   orderFirms,
   tradeOrders,
+  tradeBills,
 } from "./src/db/schema.ts";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import { requireAuth, AuthRequest, requireEditAccess } from "./src/middleware/auth.ts";
@@ -27,6 +28,7 @@ import {
 import {
   DEFAULT_ORDER_FIRMS,
   INITIAL_SAMPLE_ORDERS,
+  INITIAL_SAMPLE_BILLS,
   computeOrderProgress,
   computeOrderTotals,
 } from "./src/components/orders/utils.ts";
@@ -54,6 +56,7 @@ async function startServer() {
       "store_entries.id",
       "order_firms.id",
       "trade_orders.id",
+      "trade_bills.id",
     ];
     try {
       const result = await db.execute(sql`
@@ -1356,6 +1359,30 @@ async function startServer() {
     };
   };
 
+  const mapDbBillToClient = (row: typeof tradeBills.$inferSelect) => ({
+    id: row.id,
+    billType: row.billType === "sales" ? "sales" : "purchase",
+    billNumber: row.billNumber,
+    billDate: row.billDate,
+    linkedOrderId: row.linkedOrderId || undefined,
+    linkedOrderNumber: row.linkedOrderNumber || undefined,
+    firmId: row.firmId || undefined,
+    firmName: row.firmName,
+    partyName: row.partyName,
+    partyGstin: row.partyGstin || undefined,
+    quantity: Number(row.quantity) || 0,
+    unit: row.unit || "MT",
+    subtotal: Number(row.subtotal) || 0,
+    taxAmount: Number(row.taxAmount) || 0,
+    totalAmount: Number(row.totalAmount) || 0,
+    paymentStatus: row.paymentStatus || "unpaid",
+    attachmentName: row.attachmentName || undefined,
+    attachmentMimeType: row.attachmentMimeType || undefined,
+    attachmentData: row.attachmentData || undefined,
+    notes: row.notes || undefined,
+    createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : undefined,
+  });
+
   const orderSeedLocks = new Map<number, Promise<void>>();
   const seedOrdersIfEmpty = async (userId: number) => {
     const active = orderSeedLocks.get(userId);
@@ -1438,6 +1465,41 @@ async function startServer() {
                   paymentStatus: o.paymentStatus,
                   notes: o.notes || null,
                   createdAt: o.createdAt ? new Date(o.createdAt) : new Date(),
+                }))
+              )
+              .onConflictDoNothing();
+          }
+
+          const existingBills = await db
+            .select({ id: tradeBills.id })
+            .from(tradeBills)
+            .where(eq(tradeBills.userId, userId))
+            .limit(1);
+
+          if (existingBills.length === 0) {
+            await db
+              .insert(tradeBills)
+              .values(
+                INITIAL_SAMPLE_BILLS.map((b) => ({
+                  id: `${b.id}-${userId}`,
+                  userId,
+                  billType: b.billType,
+                  billNumber: b.billNumber,
+                  billDate: b.billDate,
+                  linkedOrderId: b.linkedOrderId ? `${b.linkedOrderId}-${userId}` : null,
+                  linkedOrderNumber: b.linkedOrderNumber || null,
+                  firmId: b.firmId ? `${b.firmId}-${userId}` : null,
+                  firmName: b.firmName,
+                  partyName: b.partyName,
+                  partyGstin: b.partyGstin || null,
+                  quantity: b.quantity,
+                  unit: b.unit,
+                  subtotal: b.subtotal,
+                  taxAmount: b.taxAmount,
+                  totalAmount: b.totalAmount,
+                  paymentStatus: b.paymentStatus,
+                  notes: b.notes || null,
+                  createdAt: b.createdAt ? new Date(b.createdAt) : new Date(),
                 }))
               )
               .onConflictDoNothing();
@@ -2008,6 +2070,156 @@ Return a single JSON object with these exact keys (use "" for unknown text and 0
       }
       console.error("POST /api/orders/import failed:", error);
       res.status(500).json({ error: "Failed to import orders backup", details: error.message });
+    }
+  });
+
+  // GET all Purchase & Sales Bills for workspace
+  app.get("/api/orders/bills", requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      await seedOrdersIfEmpty(workspaceOwnerId);
+      const rows = await db
+        .select()
+        .from(tradeBills)
+        .where(eq(tradeBills.userId, workspaceOwnerId))
+        .orderBy(desc(tradeBills.billDate), desc(tradeBills.createdAt));
+      res.json(rows.map(mapDbBillToClient));
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Bills table not ready" });
+      }
+      console.error("GET /api/orders/bills failed:", error);
+      res.status(500).json({ error: "Failed to retrieve bills", details: error.message });
+    }
+  });
+
+  // POST create bill
+  app.post("/api/orders/bills", requireAuth, requireEditAccess, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const b = req.body;
+      if (!b.billNumber || !String(b.billNumber).trim() || !b.partyName || !String(b.partyName).trim()) {
+        return res.status(400).json({ error: "Bill number and Party name are required." });
+      }
+      const billId =
+        b.id || `bill-${workspaceOwnerId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const subtotal = Number(b.subtotal) || 0;
+      const taxAmount = Number(b.taxAmount) || 0;
+      const totalAmount = Number(b.totalAmount) || subtotal + taxAmount;
+      const created = await db
+        .insert(tradeBills)
+        .values({
+          id: billId,
+          userId: workspaceOwnerId,
+          billType: b.billType === "sales" ? "sales" : "purchase",
+          billNumber: String(b.billNumber).trim(),
+          billDate: normalizeToISO(b.billDate) || new Date().toISOString().split("T")[0],
+          linkedOrderId: b.linkedOrderId || null,
+          linkedOrderNumber: b.linkedOrderNumber ? String(b.linkedOrderNumber).trim() : null,
+          firmId: b.firmId || null,
+          firmName: String(b.firmName || "Bhagwati Udyog").trim(),
+          partyName: String(b.partyName).trim(),
+          partyGstin: b.partyGstin ? String(b.partyGstin).trim().toUpperCase() : null,
+          quantity: Number(b.quantity) || 0,
+          unit: normalizeUnitDisplay(b.unit || "MT"),
+          subtotal,
+          taxAmount,
+          totalAmount,
+          paymentStatus: b.paymentStatus || "unpaid",
+          attachmentName: b.attachmentName || null,
+          attachmentMimeType: b.attachmentMimeType || null,
+          attachmentData: b.attachmentData || null,
+          notes: b.notes ? String(b.notes).trim() : null,
+        })
+        .returning();
+      res.status(201).json(mapDbBillToClient(created[0]));
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Bills table not ready" });
+      }
+      console.error("POST /api/orders/bills failed:", error);
+      res.status(500).json({ error: "Failed to create bill", details: error.message });
+    }
+  });
+
+  // PUT update bill
+  app.put("/api/orders/bills/:id", requireAuth, requireEditAccess, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { id } = req.params;
+      const b = req.body;
+      const subtotal = Number(b.subtotal) || 0;
+      const taxAmount = Number(b.taxAmount) || 0;
+      const totalAmount = Number(b.totalAmount) || subtotal + taxAmount;
+      const updated = await db
+        .update(tradeBills)
+        .set({
+          billType: b.billType === "sales" ? "sales" : "purchase",
+          billNumber: String(b.billNumber || "").trim(),
+          billDate: normalizeToISO(b.billDate) || b.billDate,
+          linkedOrderId: b.linkedOrderId || null,
+          linkedOrderNumber: b.linkedOrderNumber ? String(b.linkedOrderNumber).trim() : null,
+          firmId: b.firmId || null,
+          firmName: String(b.firmName || "Bhagwati Udyog").trim(),
+          partyName: String(b.partyName || "").trim(),
+          partyGstin: b.partyGstin ? String(b.partyGstin).trim().toUpperCase() : null,
+          quantity: Number(b.quantity) || 0,
+          unit: normalizeUnitDisplay(b.unit || "MT"),
+          subtotal,
+          taxAmount,
+          totalAmount,
+          paymentStatus: b.paymentStatus || "unpaid",
+          attachmentName: b.attachmentName !== undefined ? (b.attachmentName || null) : undefined,
+          attachmentMimeType: b.attachmentMimeType !== undefined ? (b.attachmentMimeType || null) : undefined,
+          attachmentData: b.attachmentData !== undefined ? (b.attachmentData || null) : undefined,
+          notes: b.notes ? String(b.notes).trim() : null,
+        })
+        .where(and(eq(tradeBills.id, id), eq(tradeBills.userId, workspaceOwnerId)))
+        .returning();
+      if (updated.length === 0) {
+        return res.status(404).json({ error: "Bill not found or unauthorized" });
+      }
+      res.json(mapDbBillToClient(updated[0]));
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Bills table not ready" });
+      }
+      console.error("PUT /api/orders/bills failed:", error);
+      res.status(500).json({ error: "Failed to update bill", details: error.message });
+    }
+  });
+
+  // DELETE bill
+  app.delete("/api/orders/bills/:id", requireAuth, requireEditAccess, async (req: AuthRequest, res) => {
+    try {
+      const workspaceOwnerId = req.workspace?.ownerId;
+      if (!workspaceOwnerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { id } = req.params;
+      const deleted = await db
+        .delete(tradeBills)
+        .where(and(eq(tradeBills.id, id), eq(tradeBills.userId, workspaceOwnerId)))
+        .returning();
+      if (deleted.length === 0) {
+        return res.status(404).json({ error: "Bill not found or unauthorized" });
+      }
+      res.json({ success: true });
+    } catch (error: any) {
+      if (isMissingOrderTableError(error)) {
+        return res.status(503).json({ code: "TABLES_NOT_READY", error: "Bills table not ready" });
+      }
+      console.error("DELETE /api/orders/bills failed:", error);
+      res.status(500).json({ error: "Failed to delete bill", details: error.message });
     }
   });
 

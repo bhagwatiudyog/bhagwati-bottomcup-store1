@@ -119,6 +119,34 @@ export const tradeOrders = pgTable('trade_orders', {
   createdAt: timestamp('created_at').defaultNow(),
 });
 
+// Define the 'trade_bills' table for Purchase & Sales Bills tracked against Orders across firms.
+export const tradeBills = pgTable('trade_bills', {
+  id: text('id').primaryKey(),
+  userId: integer('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  billType: text('bill_type').notNull(), // 'purchase' | 'sales'
+  billNumber: text('bill_number').notNull(),
+  billDate: text('bill_date').notNull(), // YYYY-MM-DD
+  linkedOrderId: text('linked_order_id'),
+  linkedOrderNumber: text('linked_order_number'),
+  firmId: text('firm_id'),
+  firmName: text('firm_name').notNull(),
+  partyName: text('party_name').notNull(),
+  partyGstin: text('party_gstin'),
+  quantity: doublePrecision('quantity').notNull(),
+  unit: text('unit').notNull(),
+  subtotal: doublePrecision('subtotal').notNull(),
+  taxAmount: doublePrecision('tax_amount').notNull(),
+  totalAmount: doublePrecision('total_amount').notNull(),
+  paymentStatus: text('payment_status').default('unpaid').notNull(), // 'unpaid' | 'partial' | 'paid'
+  attachmentName: text('attachment_name'),
+  attachmentMimeType: text('attachment_mime_type'),
+  attachmentData: text('attachment_data'),
+  notes: text('notes'),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
 // Define relationships for the 'users' table.
 export const usersRelations = relations(users, ({ many }) => ({
   purchases: many(purchases),
@@ -128,6 +156,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   storeEntries: many(storeEntries),
   orderFirms: many(orderFirms),
   tradeOrders: many(tradeOrders),
+  tradeBills: many(tradeBills),
 }));
 
 export const orderFirmsRelations = relations(orderFirms, ({ one }) => ({
@@ -140,6 +169,13 @@ export const orderFirmsRelations = relations(orderFirms, ({ one }) => ({
 export const tradeOrdersRelations = relations(tradeOrders, ({ one }) => ({
   author: one(users, {
     fields: [tradeOrders.userId],
+    references: [users.id],
+  }),
+}));
+
+export const tradeBillsRelations = relations(tradeBills, ({ one }) => ({
+  author: one(users, {
+    fields: [tradeBills.userId],
     references: [users.id],
   }),
 }));

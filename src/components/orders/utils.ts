@@ -4,11 +4,13 @@ import {
   OrderFirm,
   OrderLineItem,
   OrderStatus,
+  TradeBill,
   TradeOrder,
 } from "./types";
 
 export const ORDERS_STORAGE_KEY_FIRMS = "bu_order_firms_v1";
 export const ORDERS_STORAGE_KEY_LIST = "bu_trade_orders_v1";
+export const ORDERS_STORAGE_KEY_BILLS = "bu_trade_bills_v1";
 
 export const ORDER_UNITS = [
   "MT",
@@ -78,6 +80,7 @@ export const INITIAL_SAMPLE_ORDERS: TradeOrder[] = [
         amount: 1412460,
         completedDate: "2026-12-22",
         invoiceNumber: "INV-AX-881",
+        billId: "bill-1",
         notes: "Batch 1 received at Press Floor",
       },
       {
@@ -88,6 +91,7 @@ export const INITIAL_SAMPLE_ORDERS: TradeOrder[] = [
         amount: 549290,
         completedDate: "2026-12-24",
         invoiceNumber: "INV-AX-904",
+        billId: "bill-2",
         notes: "Split fulfillment via KK Fasteners",
       },
     ],
@@ -131,6 +135,7 @@ export const INITIAL_SAMPLE_ORDERS: TradeOrder[] = [
         amount: 1529280,
         completedDate: "2026-12-23",
         invoiceNumber: "KKF/26-27/519",
+        billId: "bill-3",
         notes: "Dispatched full lot",
       },
     ],
@@ -375,3 +380,66 @@ export function buildWhatsAppShareUrl(message: string, phone?: string): string {
     ? `https://wa.me/${normalizedPhone}?text=${encoded}`
     : `https://wa.me/?text=${encoded}`;
 }
+
+export const INITIAL_SAMPLE_BILLS: TradeBill[] = [
+  {
+    id: "bill-1",
+    billType: "purchase",
+    billNumber: "INV-AX-881",
+    billDate: "2026-12-22",
+    linkedOrderId: "ord-1",
+    linkedOrderNumber: "PO/26-27/104",
+    firmId: "firm-1",
+    firmName: "Bhagwati Udyog",
+    partyName: "Apex Steel & Alloys",
+    partyGstin: "27AABCA1234F1Z5",
+    quantity: 18,
+    unit: "MT",
+    subtotal: 1197000,
+    taxAmount: 215460,
+    totalAmount: 1412460,
+    paymentStatus: "paid",
+    notes: "Linked to PO/26-27/104 — Batch 1 received at Press Floor",
+    createdAt: "2026-12-22T12:00:00Z",
+  },
+  {
+    id: "bill-2",
+    billType: "purchase",
+    billNumber: "INV-AX-904",
+    billDate: "2026-12-24",
+    linkedOrderId: "ord-1",
+    linkedOrderNumber: "PO/26-27/104",
+    firmId: "firm-2",
+    firmName: "KK Fasteners",
+    partyName: "Apex Steel & Alloys",
+    partyGstin: "27AABCA1234F1Z5",
+    quantity: 7,
+    unit: "MT",
+    subtotal: 465500,
+    taxAmount: 83790,
+    totalAmount: 549290,
+    paymentStatus: "unpaid",
+    notes: "Linked to PO/26-27/104 — Split bill via KK Fasteners",
+    createdAt: "2026-12-24T15:00:00Z",
+  },
+  {
+    id: "bill-3",
+    billType: "sales",
+    billNumber: "KKF/26-27/519",
+    billDate: "2026-12-23",
+    linkedOrderId: "ord-2",
+    linkedOrderNumber: "SO/26-27/312",
+    firmId: "firm-2",
+    firmName: "KK Fasteners",
+    partyName: "Mahalaxmi Agro Foods",
+    partyGstin: "27AAACM9811K1Z2",
+    quantity: 12,
+    unit: "MT",
+    subtotal: 1296000,
+    taxAmount: 233280,
+    totalAmount: 1529280,
+    paymentStatus: "paid",
+    notes: "Full sales dispatch bill against SO/26-27/312",
+    createdAt: "2026-12-23T16:30:00Z",
+  },
+];

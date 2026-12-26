@@ -31,7 +31,32 @@ export interface FirmFulfillmentAllocation {
   amount?: number;
   completedDate: string; // YYYY-MM-DD
   invoiceNumber?: string;
+  billId?: string;
   notes?: string;
+}
+
+export interface TradeBill {
+  id: string;
+  billType: OrderType; // 'purchase' | 'sales'
+  billNumber: string;
+  billDate: string; // YYYY-MM-DD
+  linkedOrderId?: string;
+  linkedOrderNumber?: string;
+  firmId?: string;
+  firmName: string;
+  partyName: string;
+  partyGstin?: string;
+  quantity: number;
+  unit: string;
+  subtotal: number;
+  taxAmount: number;
+  totalAmount: number;
+  paymentStatus: PaymentStatus;
+  attachmentName?: string;
+  attachmentMimeType?: string;
+  attachmentData?: string;
+  notes?: string;
+  createdAt?: string;
 }
 
 export interface TradeOrder {
