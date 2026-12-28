@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { User as FirebaseUser } from "firebase/auth";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { User as FirebaseUser } from "firebase/auth";
 import {
   Plus,
   Search,
@@ -33,8 +33,10 @@ import {
   formatINR,
   formatQty,
 } from "./orders/utils";
-import { OrderFulfillModal } from "./orders/OrderFulfillModal";
-import OrderImageShareModal from "./orders/OrderImageShareModal";
+const OrderFulfillModal = lazy(() =>
+  import("./orders/OrderFulfillModal").then((m) => ({ default: m.OrderFulfillModal }))
+);
+const OrderImageShareModal = lazy(() => import("./orders/OrderImageShareModal"));
 
 interface OrdersManagementProps {
   user?: FirebaseUser | null;
@@ -1244,20 +1246,28 @@ export default function OrdersManagement({
       </section>
 
       {/* Record Delivery Modal */}
-      <OrderFulfillModal
-        order={fulfillingOrder}
-        canEdit={canEdit}
-        knownParties={knownParties}
-        onClose={() => setFulfillingOrderId(null)}
-        onSaveAllocations={handleSaveDeliveries}
-      />
+      {fulfillingOrder && (
+        <Suspense fallback={null}>
+          <OrderFulfillModal
+            order={fulfillingOrder}
+            canEdit={canEdit}
+            knownParties={knownParties}
+            onClose={() => setFulfillingOrderId(null)}
+            onSaveAllocations={handleSaveDeliveries}
+          />
+        </Suspense>
+      )}
 
       {/* Image Share Modal */}
-      <OrderImageShareModal
-        order={sharingOrder}
-        onClose={() => setSharingOrderId(null)}
-        onNotify={notify}
-      />
+      {sharingOrder && (
+        <Suspense fallback={null}>
+          <OrderImageShareModal
+            order={sharingOrder}
+            onClose={() => setSharingOrderId(null)}
+            onNotify={notify}
+          />
+        </Suspense>
+      )}
 
       {/* Simple 4-Field Edit Modal */}
       {editingOrder && (

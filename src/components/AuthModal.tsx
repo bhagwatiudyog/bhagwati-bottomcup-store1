@@ -5,6 +5,7 @@ import {
   signInWithRedirect,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  browserPopupRedirectResolver,
 } from "firebase/auth";
 import { auth, googleAuthProvider, FIREBASE_PROJECT_ID } from "../lib/firebase";
 
@@ -94,7 +95,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, onCopyUrl }: Aut
     setErrorMsg(null);
     setShowDomainHelp(false);
     try {
-      await signInWithPopup(auth, googleAuthProvider);
+      await signInWithPopup(auth, googleAuthProvider, browserPopupRedirectResolver);
       onSuccess("Signed in with Google!");
       onClose();
     } catch (error: any) {
@@ -102,9 +103,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess, onCopyUrl }: Aut
       if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
         // Automatically fall back to redirect flow when browser blocks popups
         try {
-          await signInWithRedirect(auth, googleAuthProvider);
+          sessionStorage.setItem("bu_auth_redirect_pending", "1");
+          await signInWithRedirect(auth, googleAuthProvider, browserPopupRedirectResolver);
           return;
         } catch (redirectErr: any) {
+          sessionStorage.removeItem("bu_auth_redirect_pending");
           const formatted = formatFirebaseAuthError(redirectErr);
           setErrorMsg(formatted.message);
           setShowDomainHelp(formatted.isUnauthorizedDomain);
@@ -124,8 +127,10 @@ export default function AuthModal({ isOpen, onClose, onSuccess, onCopyUrl }: Aut
     setErrorMsg(null);
     setShowDomainHelp(false);
     try {
-      await signInWithRedirect(auth, googleAuthProvider);
+      sessionStorage.setItem("bu_auth_redirect_pending", "1");
+      await signInWithRedirect(auth, googleAuthProvider, browserPopupRedirectResolver);
     } catch (error: any) {
+      sessionStorage.removeItem("bu_auth_redirect_pending");
       const formatted = formatFirebaseAuthError(error);
       setErrorMsg(formatted.message);
       setShowDomainHelp(formatted.isUnauthorizedDomain);

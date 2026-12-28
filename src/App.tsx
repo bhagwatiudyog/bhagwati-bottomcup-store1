@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { Suspense, lazy, useState, useEffect, useMemo, useRef } from "react";
 import {
   Factory,
   Database,
@@ -19,18 +19,25 @@ import {
   Boxes,
   ClipboardList,
 } from "lucide-react";
-import { onAuthStateChanged, getRedirectResult, signOut, User as FirebaseUser } from "firebase/auth";
+import {
+  onAuthStateChanged,
+  getRedirectResult,
+  signOut,
+  browserPopupRedirectResolver,
+  type User as FirebaseUser,
+} from "firebase/auth";
 import { auth } from "./lib/firebase.ts";
 import { initialPurchaseLogs, initialProductionLogs } from "./data/sampleData";
 import { PurchaseLog, ProductionLog, DashboardMetrics } from "./types";
-import KPISection from "./components/KPISection";
-import LogForms from "./components/LogForms";
-import ProductionCharts from "./components/ProductionCharts";
-import ProcurementSummary from "./components/ProcurementSummary";
-import LogsTable from "./components/LogsTable";
-import StoreRoomManagement from "./components/StoreRoomManagement";
 import OrdersManagement from "./components/OrdersManagement";
-import AuthModal from "./components/AuthModal";
+
+const KPISection = lazy(() => import("./components/KPISection"));
+const LogForms = lazy(() => import("./components/LogForms"));
+const ProductionCharts = lazy(() => import("./components/ProductionCharts"));
+const ProcurementSummary = lazy(() => import("./components/ProcurementSummary"));
+const LogsTable = lazy(() => import("./components/LogsTable"));
+const StoreRoomManagement = lazy(() => import("./components/StoreRoomManagement"));
+const AuthModal = lazy(() => import("./components/AuthModal"));
 import {
   getFinishedOutput,
   getRawConsumedForRun,
@@ -145,22 +152,36 @@ export default function App() {
     setToast({ message, type });
   };
 
-  // Monitor auth state changes and handle redirect sign-in results
+  // Monitor auth state changes and handle redirect sign-in results only when a redirect was started
   useEffect(() => {
-    getRedirectResult(auth)
-      .then((result) => {
-        if (result?.user) {
-          showToast(`Signed in as ${result.user.email || result.user.displayName || "User"}!`, "success");
-        }
-      })
-      .catch((error: any) => {
-        console.error("Redirect sign-in error:", error);
-        if (error?.code === "auth/unauthorized-domain") {
-          setShowAuthModal(true);
-        } else if (error?.message) {
-          showToast(error.message, "error");
-        }
-      });
+    let hasPendingRedirect = false;
+    try {
+      hasPendingRedirect = sessionStorage.getItem("bu_auth_redirect_pending") === "1";
+    } catch {
+      hasPendingRedirect = false;
+    }
+
+    if (hasPendingRedirect) {
+      try {
+        sessionStorage.removeItem("bu_auth_redirect_pending");
+      } catch {
+        // ignore storage errors
+      }
+      getRedirectResult(auth, browserPopupRedirectResolver)
+        .then((result) => {
+          if (result?.user) {
+            showToast(`Signed in as ${result.user.email || result.user.displayName || "User"}!`, "success");
+          }
+        })
+        .catch((error: any) => {
+          console.error("Redirect sign-in error:", error);
+          if (error?.code === "auth/unauthorized-domain") {
+            setShowAuthModal(true);
+          } else if (error?.message) {
+            showToast(error.message, "error");
+          }
+        });
+    }
 
     const unsubscribe = onAuthStateChanged(auth, (usr) => {
       setUser(usr);
@@ -992,12 +1013,14 @@ export default function App() {
 
         {activeTab === 'store-room' && (
           <div className="w-full">
-            <StoreRoomManagement
-              user={user}
-              canEdit={workspaceInfo?.canEdit !== false}
-              isCollaborative={workspaceInfo?.isCollaborative}
-              ownerEmail={workspaceInfo?.ownerEmail}
-            />
+            <Suspense fallback={<div className="p-8 text-center text-sm text-slate-500">Loading Store Room...</div>}>
+              <StoreRoomManagement
+                user={user}
+                canEdit={workspaceInfo?.canEdit !== false}
+                isCollaborative={workspaceInfo?.isCollaborative}
+                ownerEmail={workspaceInfo?.ownerEmail}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -1049,60 +1072,62 @@ export default function App() {
               </div>
             </div>
 
-            {/* KPI Alerts & Bento inventory cards */}
-            <KPISection
-              metrics={metrics}
-              onNavigateToAudit={() => {
-                const el = document.getElementById("audit-trail-panel");
-                el?.scrollIntoView({ behavior: "smooth" });
-              }}
-            />
-
-            {/* Production Analytics Engine (Charts & Run-rates) */}
-            <div>
-              <ProductionCharts logs={production} />
-            </div>
-
-            {/* Party-Wise Procurement & Weighted Average Purchase Price */}
-            <div>
-              <ProcurementSummary
-                purchases={purchases}
-                selectedPartyFilter={selectedPartyFilter}
-                onSelectParty={(party) => {
-                  setSelectedPartyFilter(party);
-                  if (party) {
-                    const el = document.getElementById("audit-trail-panel");
-                    el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-                  }
+            <Suspense fallback={<div className="p-8 text-center text-sm text-slate-500">Loading Bottom Cup Operations...</div>}>
+              {/* KPI Alerts & Bento inventory cards */}
+              <KPISection
+                metrics={metrics}
+                onNavigateToAudit={() => {
+                  const el = document.getElementById("audit-trail-panel");
+                  el?.scrollIntoView({ behavior: "smooth" });
                 }}
               />
-            </div>
 
-            {/* Operational Audit Trails & Data Ingestion Terminal (Side-by-Side on Desktop) */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-              <div className="xl:col-span-5">
-                <LogForms
-                  onAddPurchase={handleAddPurchase}
-                  onAddProduction={handleAddProduction}
-                  knownSuppliers={knownSuppliers}
-                  canEdit={workspaceInfo?.canEdit !== false}
-                />
+              {/* Production Analytics Engine (Charts & Run-rates) */}
+              <div>
+                <ProductionCharts logs={production} />
               </div>
-              <div className="xl:col-span-7">
-                <LogsTable
+
+              {/* Party-Wise Procurement & Weighted Average Purchase Price */}
+              <div>
+                <ProcurementSummary
                   purchases={purchases}
-                  production={production}
-                  onDeletePurchase={handleDeletePurchase}
-                  onDeleteProduction={handleDeleteProduction}
-                  onUpdatePurchase={handleUpdatePurchase}
-                  onUpdateProduction={handleUpdateProduction}
-                  knownSuppliers={knownSuppliers}
-                  partyFilter={selectedPartyFilter}
-                  onClearPartyFilter={() => setSelectedPartyFilter(null)}
-                  canEdit={workspaceInfo?.canEdit !== false}
+                  selectedPartyFilter={selectedPartyFilter}
+                  onSelectParty={(party) => {
+                    setSelectedPartyFilter(party);
+                    if (party) {
+                      const el = document.getElementById("audit-trail-panel");
+                      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                    }
+                  }}
                 />
               </div>
-            </div>
+
+              {/* Operational Audit Trails & Data Ingestion Terminal (Side-by-Side on Desktop) */}
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+                <div className="xl:col-span-5">
+                  <LogForms
+                    onAddPurchase={handleAddPurchase}
+                    onAddProduction={handleAddProduction}
+                    knownSuppliers={knownSuppliers}
+                    canEdit={workspaceInfo?.canEdit !== false}
+                  />
+                </div>
+                <div className="xl:col-span-7">
+                  <LogsTable
+                    purchases={purchases}
+                    production={production}
+                    onDeletePurchase={handleDeletePurchase}
+                    onDeleteProduction={handleDeleteProduction}
+                    onUpdatePurchase={handleUpdatePurchase}
+                    onUpdateProduction={handleUpdateProduction}
+                    knownSuppliers={knownSuppliers}
+                    partyFilter={selectedPartyFilter}
+                    onClearPartyFilter={() => setSelectedPartyFilter(null)}
+                    canEdit={workspaceInfo?.canEdit !== false}
+                  />
+                </div>
+              </div>
+            </Suspense>
           </>
         )}
       </main>
@@ -1136,12 +1161,16 @@ export default function App() {
 
 
       {/* Auth Sign-In Modal (Google Popup/Redirect + Email/Password) */}
-      <AuthModal
-        isOpen={showAuthModal}
-        onClose={() => setShowAuthModal(false)}
-        onSuccess={(msg) => showToast(msg, "success")}
-        onCopyUrl={handleCopyShareLink}
-      />
+      {showAuthModal && (
+        <Suspense fallback={null}>
+          <AuthModal
+            isOpen={showAuthModal}
+            onClose={() => setShowAuthModal(false)}
+            onSuccess={(msg) => showToast(msg, "success")}
+            onCopyUrl={handleCopyShareLink}
+          />
+        </Suspense>
+      )}
 
       {/* Footer System Credits */}
       <footer className="mt-8 flex flex-col sm:flex-row justify-between items-center max-w-7xl mx-auto px-6 w-full text-[10px] font-bold text-slate-600 uppercase tracking-widest gap-2">
