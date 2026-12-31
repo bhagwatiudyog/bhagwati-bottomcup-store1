@@ -462,11 +462,14 @@ export async function generatePendingOrdersSummaryImage(
     }, "image/png");
   });
 
-  const isoToday = new Date().toISOString().split("T")[0];
+  const now = new Date();
+  const localToday = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+    .toISOString()
+    .split("T")[0];
   return {
     blob,
     dataUrl,
-    fileName: `pending_${orderType}_orders_${isoToday}.png`,
+    fileName: `pending_${orderType}_orders_${localToday}.png`,
     pendingCount: rows.length,
   };
 }

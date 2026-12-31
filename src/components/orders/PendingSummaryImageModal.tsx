@@ -26,8 +26,24 @@ export default function PendingSummaryImageModal({
   const [copied, setCopied] = useState(false);
   const [canNativeShareFile, setCanNativeShareFile] = useState(false);
 
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (isOpen) {
@@ -52,6 +68,8 @@ export default function PendingSummaryImageModal({
     if (!isOpen) return;
     let active = true;
     setCopied(false);
+    setImageUrl("");
+    setImageBlob(null);
 
     generatePendingOrdersSummaryImage(orders, activeType)
       .then(({ blob, dataUrl, fileName: fName }) => {
@@ -108,7 +126,8 @@ export default function PendingSummaryImageModal({
         `Pending ${activeType === "purchase" ? "Purchase" : "Sales"} Orders image copied! Paste in WhatsApp group.`,
         "success"
       );
-      setTimeout(() => setCopied(false), 3000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 3000);
     } catch {
       handleDownload();
       onNotifyRef.current?.("Downloaded PNG image so you can share it in WhatsApp.", "info");
