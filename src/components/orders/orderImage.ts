@@ -1,4 +1,4 @@
-import { TradeOrder } from "./types";
+import { OrderType, TradeOrder } from "./types";
 import { computeOrderProgress, formatINR, formatQty } from "./utils";
 
 /**
@@ -194,6 +194,280 @@ export async function generateOrderImage(order: TradeOrder): Promise<{
     blob,
     dataUrl,
     fileName: `${order.orderType}_${safeRef}.png`,
+  };
+}
+
+/**
+ * Renders a crisp multi-row PNG summary image listing ALL pending Purchase Orders
+ * or ALL pending Sales Orders so it can be shared cleanly in a WhatsApp group.
+ */
+export async function generatePendingOrdersSummaryImage(
+  orders: TradeOrder[],
+  orderType: OrderType
+): Promise<{
+  blob: Blob;
+  dataUrl: string;
+  fileName: string;
+  pendingCount: number;
+}> {
+  const isPO = orderType === "purchase";
+
+  const rows = orders
+    .filter((o) => o.orderType === orderType && o.status !== "cancelled")
+    .map((o) => {
+      const prog = computeOrderProgress(o);
+      const item = o.items[0];
+      return {
+        order: o,
+        prog,
+        product: item?.itemName || "Order Item",
+        rate: Number(item?.rate) || 0,
+      };
+    })
+    .filter((r) => r.prog.remainingQty > 0)
+    .sort((a, b) => {
+      // Earliest last date or order date first so urgent pending orders appear at top
+      const aDate = a.order.expectedDeliveryDate || a.order.orderDate || "";
+      const bDate = b.order.expectedDeliveryDate || b.order.orderDate || "";
+      return aDate.localeCompare(bDate);
+    });
+
+  // Group total pending quantity by unit
+  const byUnit = new Map<string, number>();
+  for (const r of rows) {
+    const u = r.prog.unit || "MT";
+    byUnit.set(u, (byUnit.get(u) || 0) + r.prog.remainingQty);
+  }
+  const totalPendingText =
+    byUnit.size === 0
+      ? "0"
+      : Array.from(byUnit.entries())
+          .map(([u, qty]) => `${formatQty(Math.round(qty * 1000) / 1000)} ${u}`)
+          .join(" + ");
+
+  const width = 1040;
+  const rowH = 74;
+  const headerH = 112;
+  const tableHeaderH = rows.length > 0 ? 46 : 0;
+  const bodyPadTop = 20;
+  const bodyPadBottom = 20;
+  const emptyBoxH = 160;
+  const footerH = 58;
+  const cardTop = 24;
+  const bodyContentH = rows.length > 0 ? tableHeaderH + rows.length * rowH : emptyBoxH;
+  const cardH = headerH + bodyPadTop + bodyContentH + bodyPadBottom + footerH;
+  const height = cardTop * 2 + cardH;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Canvas 2D context is not available.");
+  }
+
+  // Background
+  ctx.fillStyle = "#F1F5F9";
+  ctx.fillRect(0, 0, width, height);
+
+  // Outer Card
+  ctx.fillStyle = "#FFFFFF";
+  roundRect(ctx, 24, cardTop, width - 48, cardH, 22);
+  ctx.fill();
+  ctx.strokeStyle = "#CBD5E1";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Banner Header
+  ctx.fillStyle = isPO ? "#4338CA" : "#047857";
+  roundRectTop(ctx, 24, cardTop, width - 48, headerH, 22);
+  ctx.fill();
+
+  const todayStr = new Date().toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "bold 26px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText(
+    isPO ? "PENDING PURCHASE ORDERS" : "PENDING SALES ORDERS",
+    54,
+    cardTop + 48
+  );
+
+  ctx.fillStyle = "rgba(255,255,255,0.88)";
+  ctx.font = "600 15px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    `As of ${todayStr}   •   ${rows.length} Pending ${
+      rows.length === 1 ? "Order" : "Orders"
+    }`,
+    54,
+    cardTop + 82
+  );
+
+  // Right Total Pending Pill
+  const badgeText = `TOTAL PENDING: ${totalPendingText}`;
+  ctx.font = "bold 16px ui-monospace, SFMono-Regular, Menlo, monospace";
+  const badgeW = Math.min(360, ctx.measureText(badgeText).width + 36);
+  const badgeX = width - 54 - badgeW;
+  ctx.fillStyle = "rgba(255,255,255,0.2)";
+  roundRect(ctx, badgeX, cardTop + 34, badgeW, 44, 14);
+  ctx.fill();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillText(truncateText(ctx, badgeText, badgeW - 24), badgeX + 18, cardTop + 62);
+
+  let cursorY = cardTop + headerH + bodyPadTop;
+
+  if (rows.length === 0) {
+    ctx.fillStyle = "#F8FAFC";
+    roundRect(ctx, 54, cursorY, width - 108, emptyBoxH, 16);
+    ctx.fill();
+    ctx.strokeStyle = "#E2E8F0";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#0F172A";
+    ctx.font = "bold 22px system-ui, -apple-system, sans-serif";
+    ctx.fillText(
+      isPO ? "All Purchase Orders Fulfilled!" : "All Sales Orders Fulfilled!",
+      84,
+      cursorY + 72
+    );
+    ctx.fillStyle = "#64748B";
+    ctx.font = "500 16px system-ui, -apple-system, sans-serif";
+    ctx.fillText("There are currently 0 pending quantities to show.", 84, cursorY + 106);
+  } else {
+    // Table Header Bar
+    ctx.fillStyle = "#F8FAFC";
+    roundRect(ctx, 48, cursorY, width - 96, tableHeaderH, 10);
+    ctx.fill();
+    ctx.strokeStyle = "#E2E8F0";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = "#475569";
+    ctx.font = "bold 12px system-ui, -apple-system, sans-serif";
+    const colY = cursorY + 28;
+    ctx.fillText("#", 64, colY);
+    ctx.fillText("PARTY NAME", 104, colY);
+    ctx.fillText("PRODUCT & RATE", 384, colY);
+    ctx.fillText("ORDERED", 674, colY);
+    ctx.fillText("FULFILLED", 778, colY);
+    ctx.fillText("PENDING", 884, colY);
+
+    cursorY += tableHeaderH;
+
+    rows.forEach((r, idx) => {
+      const y = cursorY + idx * rowH;
+      const unit = r.prog.unit || "MT";
+
+      if (idx % 2 === 1) {
+        ctx.fillStyle = "#FAFAFA";
+        ctx.fillRect(48, y, width - 96, rowH);
+      }
+
+      // Row divider
+      ctx.strokeStyle = "#E2E8F0";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(48, y + rowH);
+      ctx.lineTo(width - 48, y + rowH);
+      ctx.stroke();
+
+      // Index
+      ctx.fillStyle = "#64748B";
+      ctx.font = "bold 15px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText(String(idx + 1), 64, y + 34);
+
+      // Party Name + Sub-info (Order date / Last Date)
+      ctx.fillStyle = "#0F172A";
+      ctx.font = "bold 18px system-ui, -apple-system, sans-serif";
+      ctx.fillText(truncateText(ctx, r.order.partyName, 265), 104, y + 32);
+
+      const subPartyParts = [r.order.orderDate];
+      if (r.order.expectedDeliveryDate) {
+        subPartyParts.push(`Last: ${r.order.expectedDeliveryDate}`);
+      }
+      ctx.fillStyle = r.order.expectedDeliveryDate ? "#B45309" : "#64748B";
+      ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+      ctx.fillText(truncateText(ctx, subPartyParts.join("  •  "), 265), 104, y + 54);
+
+      // Product + Rate / Comment
+      ctx.fillStyle = "#1E293B";
+      ctx.font = "bold 16px system-ui, -apple-system, sans-serif";
+      ctx.fillText(truncateText(ctx, r.product, 275), 384, y + 32);
+
+      const subProdParts: string[] = [];
+      if (r.rate > 0) subProdParts.push(`Rate: ${formatINR(r.rate)}/${unit}`);
+      if (r.order.notes?.trim()) subProdParts.push(r.order.notes.trim());
+      ctx.fillStyle = "#64748B";
+      ctx.font = "500 13px system-ui, -apple-system, sans-serif";
+      ctx.fillText(
+        truncateText(ctx, subProdParts.join("  •  ") || r.order.orderNumber, 275),
+        384,
+        y + 54
+      );
+
+      // Ordered
+      ctx.fillStyle = "#334155";
+      ctx.font = "bold 16px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText(truncateText(ctx, `${formatQty(r.prog.orderedQty)} ${unit}`, 96), 674, y + 40);
+
+      // Fulfilled
+      ctx.fillStyle = "#047857";
+      ctx.font = "bold 16px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText(truncateText(ctx, `${formatQty(r.prog.completedQty)} ${unit}`, 96), 778, y + 40);
+
+      // Pending Highlight Pill
+      ctx.fillStyle = "#FEF3C7";
+      roundRect(ctx, 878, y + 18, 96, 36, 10);
+      ctx.fill();
+      ctx.strokeStyle = "#FDE68A";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = "#92400E";
+      ctx.font = "bold 16px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText(
+        truncateText(ctx, `${formatQty(r.prog.remainingQty)} ${unit}`, 82),
+        886,
+        y + 41
+      );
+    });
+  }
+
+  // Footer
+  const footerY = cardTop + cardH - footerH;
+  ctx.fillStyle = "#F8FAFC";
+  roundRectBottom(ctx, 24, footerY, width - 48, footerH, 22);
+  ctx.fill();
+
+  ctx.fillStyle = "#475569";
+  ctx.font = "600 14px system-ui, -apple-system, sans-serif";
+  ctx.fillText("Bhagwati Udyog  •  Team Pending Orders Summary", 54, footerY + 35);
+
+  ctx.fillStyle = "#0F172A";
+  ctx.font = "bold 14px ui-monospace, SFMono-Regular, Menlo, monospace";
+  const rightFooter = `Pending Total: ${totalPendingText}`;
+  const rfW = ctx.measureText(rightFooter).width;
+  ctx.fillText(rightFooter, width - 54 - rfW, footerY + 35);
+
+  const dataUrl = canvas.toDataURL("image/png");
+  const blob: Blob = await new Promise((resolve, reject) => {
+    canvas.toBlob((b) => {
+      if (b) resolve(b);
+      else reject(new Error("Could not create PNG blob"));
+    }, "image/png");
+  });
+
+  const isoToday = new Date().toISOString().split("T")[0];
+  return {
+    blob,
+    dataUrl,
+    fileName: `pending_${orderType}_orders_${isoToday}.png`,
+    pendingCount: rows.length,
   };
 }
 

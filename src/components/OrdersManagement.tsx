@@ -37,6 +37,7 @@ const OrderFulfillModal = lazy(() =>
   import("./orders/OrderFulfillModal").then((m) => ({ default: m.OrderFulfillModal }))
 );
 const OrderImageShareModal = lazy(() => import("./orders/OrderImageShareModal"));
+const PendingSummaryImageModal = lazy(() => import("./orders/PendingSummaryImageModal"));
 
 interface OrdersManagementProps {
   user?: FirebaseUser | null;
@@ -135,6 +136,7 @@ export default function OrdersManagement({
   const [fulfillingOrderId, setFulfillingOrderId] = useState<string | null>(null);
   const [sharingOrderId, setSharingOrderId] = useState<string | null>(null);
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [summaryExportType, setSummaryExportType] = useState<OrderType | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -770,57 +772,75 @@ export default function OrdersManagement({
 
       {/* Clean Purchase & Sales Orders List */}
       <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        {/* Pending Purchase & Sales Summary Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 sm:p-5 border-b border-slate-200 bg-white">
-          <button
-            type="button"
-            onClick={() => {
-              setTypeFilter("purchase");
-              setStatusFilter("pending");
-            }}
-            className="flex items-center justify-between gap-3 p-4 rounded-xl bg-indigo-50/80 hover:bg-indigo-100/80 border border-indigo-200 text-left transition-colors"
-          >
-            <div>
+        {/* Pending Purchase & Sales Summary Strip + Team Image Export */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-4 sm:p-5 border-b border-slate-200 bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-indigo-50/80 border border-indigo-200">
+            <button
+              type="button"
+              onClick={() => {
+                setTypeFilter("purchase");
+                setStatusFilter("pending");
+              }}
+              className="text-left flex-1 min-w-[180px] hover:opacity-85 transition-opacity cursor-pointer"
+            >
               <div className="text-xs font-bold uppercase tracking-wider text-indigo-700">
                 Total Pending Purchase Order Qty
               </div>
-              <div className="text-xs text-indigo-600/90 mt-0.5">
-                {pendingPurchaseSummary.orderCount === 0
-                  ? "No pending purchase orders"
-                  : `Across ${pendingPurchaseSummary.orderCount} pending ${
-                      pendingPurchaseSummary.orderCount === 1 ? "order" : "orders"
-                    }`}
+              <div className="flex items-baseline gap-2.5 mt-1">
+                <span className="text-xl sm:text-2xl font-extrabold text-indigo-900 tabular-nums">
+                  {pendingPurchaseSummary.display}
+                </span>
+                <span className="text-xs text-indigo-600/90">
+                  {pendingPurchaseSummary.orderCount === 0
+                    ? "(No pending orders)"
+                    : `(${pendingPurchaseSummary.orderCount} pending)`}
+                </span>
               </div>
-            </div>
-            <div className="text-xl sm:text-2xl font-extrabold text-indigo-900 tabular-nums">
-              {pendingPurchaseSummary.display}
-            </div>
-          </button>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setTypeFilter("sales");
-              setStatusFilter("pending");
-            }}
-            className="flex items-center justify-between gap-3 p-4 rounded-xl bg-emerald-50/80 hover:bg-emerald-100/80 border border-emerald-200 text-left transition-colors"
-          >
-            <div>
+            <button
+              type="button"
+              onClick={() => setSummaryExportType("purchase")}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-2xs transition-colors shrink-0 cursor-pointer"
+            >
+              <ImageIcon className="w-4 h-4" />
+              Share Pending POs
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-emerald-50/80 border border-emerald-200">
+            <button
+              type="button"
+              onClick={() => {
+                setTypeFilter("sales");
+                setStatusFilter("pending");
+              }}
+              className="text-left flex-1 min-w-[180px] hover:opacity-85 transition-opacity cursor-pointer"
+            >
               <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
                 Total Pending Sales Order Qty
               </div>
-              <div className="text-xs text-emerald-600/90 mt-0.5">
-                {pendingSalesSummary.orderCount === 0
-                  ? "No pending sales orders"
-                  : `Across ${pendingSalesSummary.orderCount} pending ${
-                      pendingSalesSummary.orderCount === 1 ? "order" : "orders"
-                    }`}
+              <div className="flex items-baseline gap-2.5 mt-1">
+                <span className="text-xl sm:text-2xl font-extrabold text-emerald-900 tabular-nums">
+                  {pendingSalesSummary.display}
+                </span>
+                <span className="text-xs text-emerald-600/90">
+                  {pendingSalesSummary.orderCount === 0
+                    ? "(No pending orders)"
+                    : `(${pendingSalesSummary.orderCount} pending)`}
+                </span>
               </div>
-            </div>
-            <div className="text-xl sm:text-2xl font-extrabold text-emerald-900 tabular-nums">
-              {pendingSalesSummary.display}
-            </div>
-          </button>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSummaryExportType("sales")}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-2xs transition-colors shrink-0 cursor-pointer"
+            >
+              <ImageIcon className="w-4 h-4" />
+              Share Pending SOs
+            </button>
+          </div>
         </div>
 
         {/* Filter Bar */}
@@ -1264,6 +1284,19 @@ export default function OrdersManagement({
           <OrderImageShareModal
             order={sharingOrder}
             onClose={() => setSharingOrderId(null)}
+            onNotify={notify}
+          />
+        </Suspense>
+      )}
+
+      {/* Pending Summary Image Export Modal (All Pending POs / SOs for WhatsApp) */}
+      {summaryExportType && (
+        <Suspense fallback={null}>
+          <PendingSummaryImageModal
+            isOpen={Boolean(summaryExportType)}
+            initialType={summaryExportType}
+            orders={orders}
+            onClose={() => setSummaryExportType(null)}
             onNotify={notify}
           />
         </Suspense>
